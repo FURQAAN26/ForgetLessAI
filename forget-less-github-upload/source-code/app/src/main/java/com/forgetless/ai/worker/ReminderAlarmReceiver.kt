@@ -71,7 +71,9 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             .setFullScreenIntent(
                 PendingIntent.getActivity(
                     context, habitId.toInt(),
-                    Intent(context, FullScreenAlarmActivity::class.java).putExtra("habitName", habitName),
+                    Intent(context, FullScreenAlarmActivity::class.java)
+                        .putExtra("habitId", habitId)
+                        .putExtra("habitName", habitName),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 ),
                 importance == "CRITICAL" || importance == "HIGH"
@@ -86,26 +88,32 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         manager.notify(habitId.toInt(), notification)
 
         val app = context.applicationContext as ForgetLessApp
+        val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
-            app.services.habitRepository.recordReminderSent(habitId)
-            val voiceEnabled = app.services.settingsRepository.voiceEnabled.first()
-            val voiceStyle = app.services.settingsRepository.voiceStyle.first()
-            if (voiceEnabled) {
-                val voice = VoiceAssistant(context)
-                voice.initTts { ready ->
-                    if (ready) {
-                        val message = when (voiceStyle) {
-                            "Concise" -> "Reminder: don't forget $habitName."
-                            "Coach" -> "You've got this. Take $habitName with you before you leave."
-                            else -> "Quick reminder: you usually need $habitName around this time."
+            try {
+                app.services.habitRepository.recordReminderSent(habitId)
+                val voiceEnabled = app.services.settingsRepository.voiceEnabled.first()
+                val voiceStyle = app.services.settingsRepository.voiceStyle.first()
+                if (voiceEnabled) {
+                    val voice = VoiceAssistant(context)
+                    voice.initTts { ready ->
+                        if (ready) {
+                            val message = when (voiceStyle) {
+                                "Concise" -> "Reminder: don't forget $habitName."
+                                "Coach" -> "You've got this. Take $habitName with you before you leave."
+                                else -> "Quick reminder: you usually need $habitName around this time."
+                            }
+                            voice.speak(message)
+                            Handler(Looper.getMainLooper()).postDelayed({ voice.shutdown() }, 5000L)
                         }
-                        voice.speak(message)
-                        Handler(Looper.getMainLooper()).postDelayed({ voice.shutdown() }, 5000L)
                     }
                 }
-            }
-            app.services.habitRepository.getHabit(habitId)?.let {
-                com.forgetless.ai.domain.notification.ReminderScheduler(context).scheduleNextReminder(it)
+                app.services.habitRepository.getHabit(habitId)?.let {
+                    com.forgetless.ai.domain.notification.ReminderScheduler(context)
+                        .scheduleNextReminder(it, after = java.time.LocalDateTime.now().plusMinutes(1))
+                }
+            } finally {
+                pendingResult.finish()
             }
         }
     }

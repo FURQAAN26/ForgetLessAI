@@ -68,6 +68,9 @@
         <!-- Fires the full-screen / alarm-stream reminder when AlarmManager triggers -->
         <receiver android:name=".worker.ReminderAlarmReceiver" android:exported="false" />
 
+        <!-- Fires departure/arrival reminders when a saved geofence is crossed -->
+        <receiver android:name=".worker.GeofenceBroadcastReceiver" android:exported="false" />
+
         <!-- Handles snooze / dismiss / "mark checked" taps from the notification -->
         <receiver android:name=".worker.NotificationActionReceiver" android:exported="false" />
 

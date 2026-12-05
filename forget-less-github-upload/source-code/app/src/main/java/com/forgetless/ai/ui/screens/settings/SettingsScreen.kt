@@ -29,6 +29,11 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
     val voiceAssistant = remember { VoiceAssistant(context) }
     val facebookAuth = remember { FacebookAuthHelper(context) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var facebookError by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(voiceAssistant) {
+        onDispose { voiceAssistant.shutdown() }
+    }
 
     val signInLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -78,6 +83,9 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         authState.error?.let {
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         }
+        facebookError?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        }
 
         if (authState.isSignedIn) {
             SwitchRow("Sync habits across your devices", syncEnabled) { viewModel.setSyncEnabled(it) }
@@ -89,10 +97,18 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
             }) { Text("Continue with Google") }
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = {
-                facebookAuth.launch(context as Activity) { success, error ->
+                val activity = context as? Activity
+                if (activity == null) {
+                    facebookError = "Unable to launch Facebook sign-in from this context."
+                    return@OutlinedButton
+                }
+                facebookError = null
+                facebookAuth.launch(activity) { success, error ->
                     if (success) {
                         // Firebase persists the session automatically; refresh the visible state.
                         viewModel.refreshAuthState()
+                    } else {
+                        facebookError = error
                     }
                 }
             }) { Text("Continue with Facebook") }

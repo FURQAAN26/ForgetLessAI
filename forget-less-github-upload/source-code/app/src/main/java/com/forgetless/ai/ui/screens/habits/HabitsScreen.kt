@@ -19,8 +19,9 @@ import java.time.DayOfWeek
 
 @Composable
 fun HabitsScreen(viewModel: HabitsViewModel) {
-    val habits by viewModel.todayHabits.collectAsState()
+    val todayHabits by viewModel.todayHabits.collectAsState()
     val allHabits by viewModel.activeHabits.collectAsState()
+    var showAll by remember { mutableStateOf(false) }
     var editingHabit by remember { mutableStateOf<HabitEntity?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<HabitEntity?>(null) }
@@ -29,19 +30,41 @@ fun HabitsScreen(viewModel: HabitsViewModel) {
     val celebration by viewModel.celebrationMessage.collectAsState()
     LaunchedEffect(celebration) { celebration?.let { snackbarHostState.showSnackbar(it); viewModel.clearCelebration() } }
 
-    val filtered = remember(habits, searchQuery) {
-        if (searchQuery.isBlank()) habits else habits.filter { it.name.contains(searchQuery, true) || it.destination.contains(searchQuery, true) }
+    val baseList = if (showAll) allHabits else todayHabits
+    val filtered = remember(baseList, searchQuery) {
+        if (searchQuery.isBlank()) baseList else baseList.filter {
+            it.name.contains(searchQuery, true) ||
+                it.destination.contains(searchQuery, true) ||
+                it.category.contains(searchQuery, true)
+        }
     }
 
     Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }, floatingActionButton = {
         FloatingActionButton(onClick = { showAddDialog = true }) { Icon(Icons.Filled.Add, "Add habit") }
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (allHabits.isNotEmpty()) OutlinedTextField(searchQuery, { searchQuery = it }, label = { Text("Search today's habits") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(12.dp))
+            if (allHabits.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !showAll, onClick = { showAll = false }, label = { Text("Today (${todayHabits.size})") })
+                    FilterChip(selected = showAll, onClick = { showAll = true }, label = { Text("All (${allHabits.size})") })
+                }
+                OutlinedTextField(
+                    searchQuery,
+                    { searchQuery = it },
+                    label = { Text(if (showAll) "Search all habits" else "Search today's habits") },
+                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
             if (allHabits.isNotEmpty() && filtered.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { Text("Nothing scheduled right now. Future days stay safely out of the way.") }
+                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    Text(if (showAll) "No matching habits found." else "Nothing scheduled right now. Switch to All to view or edit other days.")
+                }
             } else if (allHabits.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { Text("No habits yet. Tap + to add the first thing you keep forgetting.") }
+                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    Text("No habits yet. Tap + to add the first thing you keep forgetting.")
+                }
             } else {
                 LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(filtered, key = { it.id }) { habit ->
@@ -88,6 +111,7 @@ private fun HabitCard(habit: HabitEntity, onRemembered: () -> Unit, onForgotten:
 @Composable
 private fun HabitEditDialog(initial: HabitEntity?, onDismiss: () -> Unit, onSave: (HabitEntity) -> Unit) {
     var name by remember { mutableStateOf(initial?.name ?: "") }
+    var category by remember { mutableStateOf(initial?.category ?: "Personal") }
     var destination by remember { mutableStateOf(initial?.destination ?: "") }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
     var importance by remember { mutableStateOf(initial?.importance ?: ImportanceLevel.MEDIUM) }
@@ -106,6 +130,8 @@ private fun HabitEditDialog(initial: HabitEntity?, onDismiss: () -> Unit, onSave
                 OutlinedTextField(name, { name = it }, label = { Text("Item") }, placeholder = { Text("ID card, keys, charger...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(destination, { destination = it }, label = { Text("Where do you need it?") }, placeholder = { Text("College, gym, work...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(category, { category = it }, label = { Text("Category") }, placeholder = { Text("Personal, Study, Health...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(10.dp))
                 Text("Which days do you usually need to remember it?", style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -135,7 +161,7 @@ private fun HabitEditDialog(initial: HabitEntity?, onDismiss: () -> Unit, onSave
                     TextButton(onClick = onDismiss) { Text("Cancel") }
                     Button(enabled = name.isNotBlank() && destination.isNotBlank() && mask != 0, onClick = {
                         val base = initial ?: HabitEntity(name = "", category = "General", destination = "", createdAtEpochMillis = System.currentTimeMillis())
-                        onSave(base.copy(name = name.trim(), category = "Personal", destination = destination.trim(), notes = notes.trim().ifBlank { null }, importance = importance, scheduledDaysMask = mask, reminderTimeMinutes = firstTime, reminderTime2Minutes = if (secondEnabled) maxOf(firstTime + 1, secondTime) else null))
+                        onSave(base.copy(name = name.trim(), category = category.trim().ifBlank { "Personal" }, destination = destination.trim(), notes = notes.trim().ifBlank { null }, importance = importance, scheduledDaysMask = mask, reminderTimeMinutes = firstTime, reminderTime2Minutes = if (secondEnabled) maxOf(firstTime + 1, secondTime) else null))
                     }) { Text("Save") }
                 }
             }

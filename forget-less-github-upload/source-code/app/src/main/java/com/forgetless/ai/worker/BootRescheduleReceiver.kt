@@ -15,9 +15,14 @@ class BootRescheduleReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         val app = context.applicationContext as ForgetLessApp
         val scheduler = ReminderScheduler(context)
+        val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
-            app.services.habitRepository.observeActiveHabits().first().forEach { habit ->
-                scheduler.scheduleNextReminder(habit)
+            try {
+                app.services.habitRepository.observeActiveHabits().first().forEach { habit ->
+                    scheduler.scheduleNextReminder(habit)
+                }
+            } finally {
+                pendingResult.finish()
             }
         }
     }

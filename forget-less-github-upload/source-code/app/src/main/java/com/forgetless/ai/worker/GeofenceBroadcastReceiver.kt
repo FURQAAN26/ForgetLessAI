@@ -22,21 +22,46 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         val event = GeofencingEvent.fromIntent(intent) ?: return
         if (event.hasError()) return
 
+        val transition = event.geofenceTransition
+        if (transition != Geofence.GEOFENCE_TRANSITION_EXIT &&
+            transition != Geofence.GEOFENCE_TRANSITION_ENTER
+        ) return
+
+        val triggeredIds = event.triggeringGeofences.orEmpty().mapNotNull { it.requestId.toLongOrNull() }.toSet()
+        if (triggeredIds.isEmpty()) return
+
         val app = context.applicationContext as ForgetLessApp
         val scheduler = ReminderScheduler(context)
+        val pendingResult = goAsync()
 
-        if (event.geofenceTransition == Geofence.GEOFENCE_TRANSITION_EXIT) {
-            CoroutineScope(Dispatchers.IO).launch {
-                // "Leaving home" is the most common trigger for departure reminders.
-                // A fuller version could map the specific geofence ID to its destination
-                // name; kept simple here so a beginner can follow and extend it.
-                val list = app.services.habitRepository.observeActiveHabits().first()
-                list.take(5).forEach { habit ->
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val destinations = app.services.destinationDao.observeAll().first()
+                    .filter { it.id in triggeredIds }
+                val activeHabits = app.services.habitRepository.observeActiveHabits().first()
+
+                val habitsToRemind = activeHabits.filter { habit ->
+                    val alreadyLoggedToday = app.services.habitRepository.todayResponseCount(habit.id) > 0
+                    if (alreadyLoggedToday) return@filter false
+                    destinations.any { dest ->
+                        when {
+                            transition == Geofence.GEOFENCE_TRANSITION_EXIT && dest.name.equals("Home", ignoreCase = true) -> true
+                            transition == Geofence.GEOFENCE_TRANSITION_ENTER -> habit.destination.equals(dest.name, ignoreCase = true)
+                            else -> habit.destination.equals(dest.name, ignoreCase = true)
+                        }
+                    }
+                }
+
+                habitsToRemind.take(5).forEachIndexed { idx, habit ->
                     scheduler.scheduleReminder(
-                        habit.id, habit.name, habit.importance,
-                        System.currentTimeMillis() + 2000
+                        habit.id,
+                        habit.name,
+                        habit.importance,
+                        System.currentTimeMillis() + 2000L + (idx * 500L)
                     )
                 }
+            } finally {
+                pendingResult.finish()
             }
         }
     }

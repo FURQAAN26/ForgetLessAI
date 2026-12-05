@@ -14,19 +14,22 @@ import java.time.LocalTime
 class ReminderScheduler(private val context: Context) {
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-    fun scheduleNextReminder(habit: HabitEntity, skipToday: Boolean = false) {
-        val now = LocalDateTime.now()
+    fun scheduleNextReminder(
+        habit: HabitEntity,
+        skipToday: Boolean = false,
+        after: LocalDateTime = LocalDateTime.now()
+    ) {
         val slots = listOfNotNull(habit.reminderTimeMinutes, habit.reminderTime2Minutes).sorted()
         if (slots.isEmpty()) return
         var best: LocalDateTime? = null
         for (offset in 0..7) {
             if (skipToday && offset == 0) continue
-            val date = now.toLocalDate().plusDays(offset.toLong())
+            val date = after.toLocalDate().plusDays(offset.toLong())
             val bit = 1 shl (date.dayOfWeek.value - 1)
             if ((habit.scheduledDaysMask and bit) == 0) continue
-            for ((index, slot) in slots.withIndex()) {
+            for (slot in slots) {
                 val dt = LocalDateTime.of(date, LocalTime.of(slot / 60, slot % 60))
-                if (dt.isAfter(now) && (best == null || dt.isBefore(best))) {
+                if (dt.isAfter(after) && (best == null || dt.isBefore(best))) {
                     best = dt
                 }
             }
@@ -45,7 +48,14 @@ class ReminderScheduler(private val context: Context) {
         val requestCode = (habitId * 10 + slot).toInt()
         val pendingIntent = PendingIntent.getBroadcast(context, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         if (importance == ImportanceLevel.CRITICAL || importance == ImportanceLevel.HIGH) {
-            val showIntent = PendingIntent.getActivity(context, requestCode, Intent(context, com.forgetless.ai.worker.FullScreenAlarmActivity::class.java).putExtra("habitName", habitName), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val showIntent = PendingIntent.getActivity(
+                context,
+                requestCode,
+                Intent(context, com.forgetless.ai.worker.FullScreenAlarmActivity::class.java)
+                    .putExtra("habitId", habitId)
+                    .putExtra("habitName", habitName),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
             alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAtEpochMillis, showIntent), pendingIntent)
         } else if (alarmManager.canScheduleExactAlarms()) {
             alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtEpochMillis, pendingIntent)

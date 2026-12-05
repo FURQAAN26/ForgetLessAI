@@ -1,12 +1,13 @@
 package com.forgetless.ai.ui.navigation
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.graphics.vector.ImageVector
 
 sealed class Screen(val route: String, val label: String, val icon: ImageVector) {
     object Home : Screen("home", "Home", Icons.Filled.Home)
-    object Habits : Screen("habits", "Habits", Icons.Filled.List)
+    object Habits : Screen("habits", "Habits", Icons.AutoMirrored.Filled.List)
     object Checklist : Screen("checklist", "Checklist", Icons.Filled.CheckCircle)
     object Risk : Screen("risk", "Risk", Icons.Filled.Warning)
     object Stats : Screen("stats", "Stats", Icons.Filled.Analytics)

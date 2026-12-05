@@ -1,6 +1,8 @@
 package com.forgetless.ai.ui.screens.route
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -9,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import com.forgetless.ai.data.local.entity.SavedDestinationEntity
 import com.forgetless.ai.data.remote.route.RouteState
 import com.forgetless.ai.ui.RouteViewModel
+import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.*
@@ -46,7 +49,7 @@ fun RouteScreen(viewModel: RouteViewModel) {
             return
         }
 
-        Row(Modifier.padding(12.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(12.dp)) {
             destinations.forEach { dest ->
                 FilterChip(
                     selected = dest.id == selectedDestination?.id,
@@ -61,6 +64,13 @@ fun RouteScreen(viewModel: RouteViewModel) {
             position = CameraPosition.fromLatLngZoom(
                 currentLocation ?: LatLng(0.0, 0.0), if (currentLocation != null) 13f else 1f
             )
+        }
+
+        LaunchedEffect(currentLocation, selectedDestination) {
+            val target = selectedDestination?.let { LatLng(it.latitude, it.longitude) } ?: currentLocation
+            if (target != null) {
+                camera.animate(CameraUpdateFactory.newLatLngZoom(target, 13f))
+            }
         }
 
         Box(Modifier.weight(1f)) {

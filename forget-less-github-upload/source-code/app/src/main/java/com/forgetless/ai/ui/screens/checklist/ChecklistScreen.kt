@@ -1,14 +1,18 @@
 package com.forgetless.ai.ui.screens.checklist
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.forgetless.ai.data.local.entity.EventType
 import com.forgetless.ai.data.local.entity.HabitEntity
 import com.forgetless.ai.ui.HabitsViewModel
+import java.util.Calendar
 
 /**
  * The checklist is generated from the user's OWN saved habits grouped by destination —
@@ -16,14 +20,43 @@ import com.forgetless.ai.ui.HabitsViewModel
  */
 @Composable
 fun ChecklistScreen(viewModel: HabitsViewModel) {
-    val habits by viewModel.todayHabits.collectAsState()
+    val activeHabits by viewModel.activeHabits.collectAsState()
+    val allEvents by viewModel.allEvents.collectAsState()
+
+    val startOfDayMillis = remember {
+        Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+    val todayMask = remember {
+        val now = Calendar.getInstance()
+        1 shl ((now.get(Calendar.DAY_OF_WEEK) + 5) % 7)
+    }
+
+    val habits = remember(activeHabits, todayMask) {
+        activeHabits.filter { (it.scheduledDaysMask and todayMask) != 0 }
+    }
+    val rememberedTodayIds = remember(allEvents, startOfDayMillis) {
+        allEvents.asSequence()
+            .filter { it.timestampEpochMillis >= startOfDayMillis && it.type == EventType.REMEMBERED }
+            .map { it.habitId }
+            .toSet()
+    }
+
     val destinations = remember(habits) { habits.map { it.destination }.distinct() }
-    var selectedDestination by remember(destinations) { mutableStateOf(destinations.firstOrNull()) }
-    val checkedIds = remember { mutableStateListOf<Long>() }
+    var selectedDestination by remember(destinations) {
+        mutableStateOf(destinations.firstOrNull())
+    }
+    if (selectedDestination !in destinations) {
+        selectedDestination = destinations.firstOrNull()
+    }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         if (destinations.isEmpty()) {
-            Text("Add habits with a destination (e.g. \"College\") to generate a checklist here.")
+            Text("Add habits scheduled for today with a destination (e.g. \"College\") to generate a checklist here.")
             return@Column
         }
 
@@ -31,27 +64,26 @@ fun ChecklistScreen(viewModel: HabitsViewModel) {
         Spacer(Modifier.height(12.dp))
 
         val itemsForDestination = habits.filter { it.destination == selectedDestination }
-        val checkedCount = itemsForDestination.count { it.id in checkedIds }
+        val checkedCount = itemsForDestination.count { it.id in rememberedTodayIds }
+        val progress = if (itemsForDestination.isEmpty()) 0f else checkedCount / itemsForDestination.size.toFloat()
 
         LinearProgressIndicator(
-            progress = if (itemsForDestination.isEmpty()) 0f else checkedCount / itemsForDestination.size.toFloat(),
+            progress = { progress },
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(4.dp))
         Text("$checkedCount of ${itemsForDestination.size} checked", style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(12.dp))
 
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LazyColumn(modifier = Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(itemsForDestination, key = { it.id }) { habit ->
+                val isChecked = habit.id in rememberedTodayIds
                 ChecklistRow(
                     habit = habit,
-                    isChecked = habit.id in checkedIds,
+                    isChecked = isChecked,
                     onToggle = { checked ->
-                        if (checked) {
-                            checkedIds.add(habit.id)
+                        if (checked && !isChecked) {
                             viewModel.markRemembered(habit)
-                        } else {
-                            checkedIds.remove(habit.id)
                         }
                     }
                 )
@@ -67,7 +99,7 @@ fun ChecklistScreen(viewModel: HabitsViewModel) {
 
 @Composable
 private fun ScrollableTabRowOrChips(destinations: List<String>, selected: String?, onSelect: (String) -> Unit) {
-    Row {
+    Row(Modifier.horizontalScroll(rememberScrollState())) {
         destinations.forEach { dest ->
             FilterChip(
                 selected = dest == selected,
@@ -86,5 +118,5 @@ private fun ChecklistRow(habit: HabitEntity, isChecked: Boolean, onToggle: (Bool
         supportingContent = { habit.notes?.let { Text(it) } },
         leadingContent = { Checkbox(checked = isChecked, onCheckedChange = onToggle) }
     )
-    Divider()
+    HorizontalDivider()
 }
