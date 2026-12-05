@@ -1,0 +1,4 @@
+# Copy this file to local.properties for local development.
+# Android Studio's SDK path is usually added automatically.
+# MAPS_API_KEY=your_google_maps_key
+# Firebase configuration is supplied separately as google-services.json.

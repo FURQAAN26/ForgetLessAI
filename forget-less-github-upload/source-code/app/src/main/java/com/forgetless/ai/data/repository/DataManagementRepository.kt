@@ -1,0 +1,41 @@
+package com.forgetless.ai.data.repository
+
+import android.content.Context
+import com.forgetless.ai.data.local.dao.HabitDao
+import com.forgetless.ai.data.local.dao.HabitEventDao
+import com.forgetless.ai.data.local.dao.SavedDestinationDao
+import com.forgetless.ai.data.remote.firebase.SyncService
+import com.forgetless.ai.domain.notification.ReminderScheduler
+
+/**
+ * Backs the Settings screen's "Delete all my data" button. Removes everything this app
+ * stores about the user: local database rows, cached settings, any scheduled reminders,
+ * and — if they were signed in — signs them out (their Firestore copy can be removed from
+ * the Firebase console, since a client app deleting another user's server-side collection
+ * wholesale isn't something Firestore's client SDK supports safely without extra backend code).
+ */
+class DataManagementRepository(
+    private val context: Context,
+    private val habitDao: HabitDao,
+    private val habitEventDao: HabitEventDao,
+    private val destinationDao: SavedDestinationDao,
+    private val settingsRepository: SettingsRepository,
+    private val syncService: SyncService
+) {
+    suspend fun deleteEverything() {
+        // Cancel any pending alarms for habits that are about to be deleted.
+        val scheduler = ReminderScheduler(context)
+        habitDao.getAllOnce().forEach { habit -> scheduler.cancelReminder(habit.id) }
+
+        habitEventDao.deleteAll()
+        habitDao.deleteAll()
+        destinationDao.deleteAll()
+
+        settingsRepository.setSyncEnabled(false)
+        settingsRepository.setLocationFeaturesEnabled(false)
+        if (syncService.isSignedIn) syncService.signOut()
+
+        // Also clear the app's own CSV export files, if any were made.
+        context.getExternalFilesDir(null)?.resolve("exports")?.deleteRecursively()
+    }
+}

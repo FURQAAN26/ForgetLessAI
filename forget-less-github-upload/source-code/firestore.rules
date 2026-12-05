@@ -1,0 +1,17 @@
+rules_version = '2';
+
+// Paste this into Firebase Console → Build → Firestore Database → Rules → Publish.
+// Without this, "test mode" rules leave every signed-in user's data readable/writable
+// by anyone with your Firebase project's config (which is not secret, since it ships
+// inside the app) — this file is what actually protects the data.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Each user can only read/write documents under their OWN uid.
+    match /users/{userId}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Everything else is denied by default.
+  }
+}
