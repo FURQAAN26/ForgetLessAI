@@ -27,5 +27,12 @@ data class HabitEntity(
     val timesForgotten: Int = 0,
     val createdAtEpochMillis: Long,
     val lastUsedAtEpochMillis: Long? = null,
-    val isActive: Boolean = true
+    val isActive: Boolean = true,
+    val isOneOff: Boolean = false,
+    val dueAtEpochMillis: Long? = null,
+    val recurrenceType: String = "WEEKDAYS", // NONE, DAILY, WEEKDAYS, MONTHLY
+    val customSoundUri: String? = null,
+    val isCompleted: Boolean = false,
+    val syncUuid: String = "",
+    val updatedAtEpochMillis: Long = 0L
 )

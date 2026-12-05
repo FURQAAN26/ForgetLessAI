@@ -28,15 +28,42 @@ class NotificationActionReceiver : BroadcastReceiver() {
                             val changed = repo.markRemembered(habit)
                             if (changed) {
                                 ReminderScheduler(context).cancelReminder(habit.id)
-                                ReminderScheduler(context).scheduleNextReminder(habit.copy(), skipToday = true)
+                                if (!habit.isOneOff) {
+                                    ReminderScheduler(context).scheduleNextReminder(habit.copy(), skipToday = true)
+                                }
                             }
                         }
                         repo.recordReminderAcknowledged(habitId)
                     }
                     "ACTION_SNOOZE" -> {
+                        val snoozeMinutes = intent.getIntExtra("snoozeMinutes", 10).coerceAtLeast(1)
                         repo.getHabit(habitId)?.let { habit ->
-                            val snoozeUntil = System.currentTimeMillis() + 10 * 60 * 1000
-                            ReminderScheduler(context).scheduleReminder(habit.id, habit.name, habit.importance, snoozeUntil)
+                            val snoozeUntil = System.currentTimeMillis() + snoozeMinutes * 60_000L
+                            ReminderScheduler(context).scheduleReminder(
+                                habit.id,
+                                habit.name,
+                                habit.importance,
+                                snoozeUntil,
+                                soundUri = habit.customSoundUri
+                            )
+                            repo.recordSnoozed(habitId)
+                        }
+                    }
+                    "ACTION_TOMORROW" -> {
+                        repo.getHabit(habitId)?.let { habit ->
+                            val tomorrow9Am = java.time.LocalDate.now().plusDays(1)
+                                .atTime(9, 0)
+                                .atZone(java.time.ZoneId.systemDefault())
+                                .toInstant()
+                                .toEpochMilli()
+                            ReminderScheduler(context).scheduleReminder(
+                                habit.id,
+                                habit.name,
+                                habit.importance,
+                                tomorrow9Am,
+                                soundUri = habit.customSoundUri
+                            )
+                            repo.recordSnoozed(habitId)
                         }
                     }
                 }

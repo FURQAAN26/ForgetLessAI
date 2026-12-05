@@ -23,11 +23,12 @@ class ServiceLocator(context: Context) {
     val syncService by lazy { FirestoreSyncService(database.habitDao()) }
 
     val habitRepository by lazy {
-        HabitRepository(database.habitDao(), database.habitEventDao(), syncService)
+        HabitRepository(database.habitDao(), database.habitEventDao(), syncService, database.subtaskDao())
     }
 
     val destinationDao by lazy { database.savedDestinationDao() }
     val habitEventDao by lazy { database.habitEventDao() }
+    val subtaskDao by lazy { database.subtaskDao() }
 
     val weatherRepository by lazy { WeatherRepository() }
 
@@ -40,7 +41,7 @@ class ServiceLocator(context: Context) {
     val dataManagementRepository by lazy {
         DataManagementRepository(
             appContext, database.habitDao(), database.habitEventDao(),
-            database.savedDestinationDao(), settingsRepository, syncService
+            database.savedDestinationDao(), settingsRepository, syncService, database.subtaskDao()
         )
     }
 

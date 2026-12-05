@@ -144,7 +144,14 @@ private fun HabitEntity.toRemoteMap(): Map<String, Any?> = mapOf(
     "timesForgotten" to timesForgotten,
     "createdAtEpochMillis" to createdAtEpochMillis,
     "lastUsedAtEpochMillis" to lastUsedAtEpochMillis,
-    "isActive" to isActive
+    "isActive" to isActive,
+    "isOneOff" to isOneOff,
+    "dueAtEpochMillis" to dueAtEpochMillis,
+    "recurrenceType" to recurrenceType,
+    "customSoundUri" to customSoundUri,
+    "isCompleted" to isCompleted,
+    "syncUuid" to syncUuid,
+    "updatedAtEpochMillis" to updatedAtEpochMillis
 )
 
 private fun Map<String, Any?>.toHabitEntityOrNull(): HabitEntity? {
@@ -165,7 +172,14 @@ private fun Map<String, Any?>.toHabitEntityOrNull(): HabitEntity? {
             timesForgotten = (this["timesForgotten"] as? Number)?.toInt() ?: 0,
             createdAtEpochMillis = (this["createdAtEpochMillis"] as Number).toLong(),
             lastUsedAtEpochMillis = (this["lastUsedAtEpochMillis"] as? Number)?.toLong(),
-            isActive = this["isActive"] as? Boolean ?: true
+            isActive = this["isActive"] as? Boolean ?: true,
+            isOneOff = this["isOneOff"] as? Boolean ?: false,
+            dueAtEpochMillis = (this["dueAtEpochMillis"] as? Number)?.toLong(),
+            recurrenceType = this["recurrenceType"] as? String ?: "WEEKDAYS",
+            customSoundUri = this["customSoundUri"] as? String,
+            isCompleted = this["isCompleted"] as? Boolean ?: false,
+            syncUuid = this["syncUuid"] as? String ?: "",
+            updatedAtEpochMillis = (this["updatedAtEpochMillis"] as? Number)?.toLong() ?: 0L
         )
     } catch (e: Exception) {
         null

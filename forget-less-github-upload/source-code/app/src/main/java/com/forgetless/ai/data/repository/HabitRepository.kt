@@ -2,11 +2,15 @@ package com.forgetless.ai.data.repository
 
 import com.forgetless.ai.data.local.dao.HabitDao
 import com.forgetless.ai.data.local.dao.HabitEventDao
+import com.forgetless.ai.data.local.dao.SubtaskDao
 import com.forgetless.ai.data.local.entity.EventType
 import com.forgetless.ai.data.local.entity.HabitEntity
 import com.forgetless.ai.data.local.entity.HabitEventEntity
+import com.forgetless.ai.data.local.entity.SubtaskEntity
 import com.forgetless.ai.data.remote.firebase.SyncService
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import java.util.UUID
 
 /**
  * Room is always the source of truth the UI reads from, so the app works fully offline
@@ -16,11 +20,13 @@ import kotlinx.coroutines.flow.Flow
 class HabitRepository(
     private val habitDao: HabitDao,
     private val habitEventDao: HabitEventDao,
-    private val syncService: SyncService
+    private val syncService: SyncService,
+    private val subtaskDao: SubtaskDao? = null
 ) {
     fun observeActiveHabits(): Flow<List<HabitEntity>> = habitDao.observeActiveHabits()
     fun observeAllHabits(): Flow<List<HabitEntity>> = habitDao.observeAllHabits()
     fun observeAllEvents(): Flow<List<HabitEventEntity>> = habitEventDao.observeAllEvents()
+    fun observeAllSubtasks(): Flow<List<SubtaskEntity>> = subtaskDao?.observeAll() ?: emptyFlow()
 
     suspend fun getHabit(id: Long): HabitEntity? = habitDao.getById(id)
 
@@ -28,9 +34,42 @@ class HabitRepository(
         habitDao.getByDestination(destination)
 
     suspend fun saveHabit(habit: HabitEntity): Long {
-        val id = habitDao.upsert(habit)
-        syncService.pushHabit(habit.copy(id = id))
+        val now = System.currentTimeMillis()
+        val prepared = habit.copy(
+            syncUuid = habit.syncUuid.ifBlank { UUID.randomUUID().toString() },
+            updatedAtEpochMillis = now
+        )
+        val id = habitDao.upsert(prepared)
+        syncService.pushHabit(prepared.copy(id = id))
         return id
+    }
+
+    suspend fun saveHabitWithSubtasks(habit: HabitEntity, subtasks: List<SubtaskEntity>): Long {
+        val id = saveHabit(habit)
+        val dao = subtaskDao ?: return id
+        dao.deleteForHabit(id)
+        if (subtasks.isNotEmpty()) {
+            dao.upsertAll(
+                subtasks.mapIndexed { index, item ->
+                    item.copy(id = 0, habitId = id, sortOrder = index)
+                }
+            )
+        }
+        return id
+    }
+
+    suspend fun toggleSubtask(subtask: SubtaskEntity) {
+        subtaskDao?.setDone(subtask.id, !subtask.isDone)
+    }
+
+    suspend fun addSubtask(habitId: Long, title: String) {
+        val trimmed = title.trim()
+        if (trimmed.isBlank()) return
+        subtaskDao?.upsert(SubtaskEntity(habitId = habitId, title = trimmed))
+    }
+
+    suspend fun deleteSubtask(subtask: SubtaskEntity) {
+        subtaskDao?.delete(subtask)
     }
 
     suspend fun deleteHabitPermanently(habit: HabitEntity) {
@@ -38,15 +77,20 @@ class HabitRepository(
         syncService.deleteHabit(habit.id)
     }
 
+    suspend fun reopenTask(habit: HabitEntity) {
+        val updated = habit.copy(isCompleted = false, updatedAtEpochMillis = System.currentTimeMillis())
+        habitDao.upsert(updated)
+        syncService.pushHabit(updated)
+    }
+
     suspend fun markRemembered(habit: HabitEntity, weatherContext: String? = null): Boolean {
         val now = System.currentTimeMillis()
         val responsesToday = todayResponseCount(habit.id)
-        if (responsesToday > 0 && habit.reminderTime2Minutes == null) return false
-        if (responsesToday >= 2) return false
-        // If there was a first "forgot" response, allow the second reminder to correct it.
-        // The lifetime counters keep the first forgotten occurrence, while the second reminder
-        // records a separate REMEMBERED event for the trend/history timeline.
-        if (responsesToday > 0) {
+        if (!habit.isOneOff) {
+            if (responsesToday > 0 && habit.reminderTime2Minutes == null) return false
+            if (responsesToday >= 2) return false
+        }
+        if (responsesToday > 0 && !habit.isOneOff) {
             val second = habit.reminderTime2Minutes
             val nowCal = java.util.Calendar.getInstance()
             val nowMinutes = nowCal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + nowCal.get(java.util.Calendar.MINUTE)
@@ -56,6 +100,11 @@ class HabitRepository(
             return true
         }
         habitDao.incrementRemembered(habit.id, now)
+        if (habit.isOneOff) {
+            val latest = habitDao.getById(habit.id) ?: habit
+            habitDao.upsert(latest.copy(isCompleted = true, updatedAtEpochMillis = now))
+            syncService.pushHabit(latest.copy(isCompleted = true, updatedAtEpochMillis = now))
+        }
         habitEventDao.insert(
             HabitEventEntity(habitId = habit.id, type = EventType.REMEMBERED, timestampEpochMillis = now, weatherContext = weatherContext)
         )
@@ -70,12 +119,10 @@ class HabitRepository(
         if (responsesToday >= maxResponses) return false
         if (responsesToday == 1) {
             val second = habit.reminderTime2Minutes
-            val now = java.util.Calendar.getInstance()
-            val nowMinutes = now.get(java.util.Calendar.HOUR_OF_DAY) * 60 + now.get(java.util.Calendar.MINUTE)
+            val nowCal = java.util.Calendar.getInstance()
+            val nowMinutes = nowCal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + nowCal.get(java.util.Calendar.MINUTE)
             if (second != null && nowMinutes < second) return false
         }
-        // The first forgotten response is the daily forgetting occurrence used by risk; a second
-        // reminder response is logged for audit but does not double-count the day's forgetting.
         if (responsesToday == 0) habitDao.incrementForgotten(habit.id, now)
         habitEventDao.insert(
             HabitEventEntity(habitId = habit.id, type = EventType.FORGOTTEN, timestampEpochMillis = now, weatherContext = weatherContext)
@@ -93,6 +140,12 @@ class HabitRepository(
     suspend fun recordReminderAcknowledged(habitId: Long) {
         habitEventDao.insert(
             HabitEventEntity(habitId = habitId, type = EventType.REMINDER_ACKNOWLEDGED, timestampEpochMillis = System.currentTimeMillis())
+        )
+    }
+
+    suspend fun recordSnoozed(habitId: Long) {
+        habitEventDao.insert(
+            HabitEventEntity(habitId = habitId, type = EventType.SNOOZED, timestampEpochMillis = System.currentTimeMillis())
         )
     }
 

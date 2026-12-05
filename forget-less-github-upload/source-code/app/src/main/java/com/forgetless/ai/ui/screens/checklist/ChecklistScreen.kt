@@ -36,8 +36,14 @@ fun ChecklistScreen(viewModel: HabitsViewModel) {
         1 shl ((now.get(Calendar.DAY_OF_WEEK) + 5) % 7)
     }
 
-    val habits = remember(activeHabits, todayMask) {
-        activeHabits.filter { (it.scheduledDaysMask and todayMask) != 0 }
+    val habits = remember(activeHabits, todayMask, startOfDayMillis) {
+        activeHabits.filter { habit ->
+            if (habit.isOneOff) {
+                !habit.isCompleted && (habit.dueAtEpochMillis == null || habit.dueAtEpochMillis <= startOfDayMillis + 86_400_000L)
+            } else {
+                (habit.scheduledDaysMask and todayMask) != 0
+            }
+        }
     }
     val rememberedTodayIds = remember(allEvents, startOfDayMillis) {
         allEvents.asSequence()

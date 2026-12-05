@@ -4,6 +4,7 @@ import android.content.Context
 import com.forgetless.ai.data.local.dao.HabitDao
 import com.forgetless.ai.data.local.dao.HabitEventDao
 import com.forgetless.ai.data.local.dao.SavedDestinationDao
+import com.forgetless.ai.data.local.dao.SubtaskDao
 import com.forgetless.ai.data.remote.firebase.SyncService
 import com.forgetless.ai.domain.notification.ReminderScheduler
 
@@ -20,13 +21,15 @@ class DataManagementRepository(
     private val habitEventDao: HabitEventDao,
     private val destinationDao: SavedDestinationDao,
     private val settingsRepository: SettingsRepository,
-    private val syncService: SyncService
+    private val syncService: SyncService,
+    private val subtaskDao: SubtaskDao? = null
 ) {
     suspend fun deleteEverything() {
         // Cancel any pending alarms for habits that are about to be deleted.
         val scheduler = ReminderScheduler(context)
         habitDao.getAllOnce().forEach { habit -> scheduler.cancelReminder(habit.id) }
 
+        subtaskDao?.deleteAll()
         habitEventDao.deleteAll()
         habitDao.deleteAll()
         destinationDao.deleteAll()

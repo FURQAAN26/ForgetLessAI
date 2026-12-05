@@ -7,6 +7,7 @@ import com.forgetless.ai.ForgetLessApp
 import com.forgetless.ai.data.local.entity.HabitEntity
 import com.forgetless.ai.data.local.entity.HabitEventEntity
 import com.forgetless.ai.data.local.entity.ImportanceLevel
+import com.forgetless.ai.data.local.entity.SubtaskEntity
 import com.forgetless.ai.data.remote.weather.WeatherState
 import com.forgetless.ai.domain.location.GeofenceHelper
 import com.forgetless.ai.domain.location.LocationResult
@@ -37,11 +38,22 @@ class HabitsViewModel(application: Application) : AndroidViewModel(application) 
     val allEvents: StateFlow<List<HabitEventEntity>> =
         repo.observeAllEvents().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val subtasksByHabit: StateFlow<Map<Long, List<SubtaskEntity>>> =
+        repo.observeAllSubtasks()
+            .map { list -> list.groupBy { it.habitId } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
     val todayHabits: StateFlow<List<HabitEntity>> = combine(activeHabits, allEvents) { habits, events ->
         val now = Calendar.getInstance()
         val todayMask = 1 shl ((now.get(Calendar.DAY_OF_WEEK) + 5) % 7)
         habits.filter { habit ->
-            (habit.scheduledDaysMask and todayMask) != 0 && !isResolvedForToday(habit, events)
+            if (habit.isCompleted) return@filter false
+            if (habit.isOneOff) {
+                val due = habit.dueAtEpochMillis
+                due == null || isTodayOrPast(due)
+            } else {
+                (habit.scheduledDaysMask and todayMask) != 0 && !isResolvedForToday(habit, events)
+            }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -121,10 +133,47 @@ class HabitsViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun saveHabit(habit: HabitEntity) = viewModelScope.launch {
+    fun saveHabit(habit: HabitEntity, subtasks: List<SubtaskEntity>? = null) = viewModelScope.launch {
         if (habit.id != 0L) reminderScheduler.cancelReminder(habit.id)
-        val id = repo.saveHabit(habit)
-        reminderScheduler.scheduleNextReminder(habit.copy(id = id))
+        val id = if (subtasks != null) {
+            repo.saveHabitWithSubtasks(habit, subtasks)
+        } else {
+            repo.saveHabit(habit)
+        }
+        val saved = habit.copy(id = id)
+        if (!saved.isCompleted) {
+            reminderScheduler.scheduleNextReminder(saved)
+        }
+    }
+
+    fun toggleSubtask(subtask: SubtaskEntity) = viewModelScope.launch {
+        repo.toggleSubtask(subtask)
+    }
+
+    fun addSubtask(habitId: Long, title: String) = viewModelScope.launch {
+        repo.addSubtask(habitId, title)
+    }
+
+    fun deleteSubtask(subtask: SubtaskEntity) = viewModelScope.launch {
+        repo.deleteSubtask(subtask)
+    }
+
+    fun reopenTask(habit: HabitEntity) = viewModelScope.launch {
+        repo.reopenTask(habit)
+        reminderScheduler.scheduleNextReminder(habit.copy(isCompleted = false))
+    }
+
+    fun snoozeOrReschedule(habit: HabitEntity, triggerAtEpochMillis: Long, label: String) = viewModelScope.launch {
+        reminderScheduler.cancelReminder(habit.id)
+        reminderScheduler.scheduleReminder(
+            habitId = habit.id,
+            habitName = habit.name,
+            importance = habit.importance,
+            triggerAtEpochMillis = triggerAtEpochMillis,
+            soundUri = habit.customSoundUri
+        )
+        repo.recordSnoozed(habit.id)
+        _celebrationMessage.value = "Rescheduled \"${habit.name}\" for $label"
     }
 
     fun deleteHabit(habit: HabitEntity) = viewModelScope.launch {
@@ -142,7 +191,9 @@ class HabitsViewModel(application: Application) : AndroidViewModel(application) 
         val changed = repo.markRemembered(habit, if (weather?.isRainLikely == true) "rain" else null)
         if (changed) {
             reminderScheduler.cancelReminder(habit.id)
-            reminderScheduler.scheduleNextReminder(habit, skipToday = true)
+            if (!habit.isOneOff) {
+                reminderScheduler.scheduleNextReminder(habit, skipToday = true)
+            }
         } else _celebrationMessage.value = "Already logged for today. One tap is enough 😄"
     }
 
@@ -179,6 +230,16 @@ class HabitsViewModel(application: Application) : AndroidViewModel(application) 
         val a = Calendar.getInstance().apply { timeInMillis = epochMillis }
         val b = Calendar.getInstance()
         return a.get(Calendar.YEAR) == b.get(Calendar.YEAR) && a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
+    }
+
+    private fun isTodayOrPast(epochMillis: Long): Boolean {
+        val endOfToday = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 23)
+            set(Calendar.MINUTE, 59)
+            set(Calendar.SECOND, 59)
+            set(Calendar.MILLISECOND, 999)
+        }.timeInMillis
+        return epochMillis <= endOfToday
     }
 
     private fun isResolvedForToday(habit: HabitEntity, events: List<HabitEventEntity>): Boolean {

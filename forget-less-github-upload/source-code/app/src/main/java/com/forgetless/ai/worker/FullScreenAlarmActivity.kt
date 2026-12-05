@@ -26,8 +26,12 @@ class FullScreenAlarmActivity : ComponentActivity() {
                         sendAction(habitId, "ACTION_CHECKED")
                         finish()
                     },
-                    onSnooze = {
-                        sendAction(habitId, "ACTION_SNOOZE")
+                    onSnooze = { minutes ->
+                        sendAction(habitId, "ACTION_SNOOZE", minutes)
+                        finish()
+                    },
+                    onTomorrow = {
+                        sendAction(habitId, "ACTION_TOMORROW")
                         finish()
                     },
                     onDismiss = { finish() }
@@ -36,12 +40,13 @@ class FullScreenAlarmActivity : ComponentActivity() {
         }
     }
 
-    private fun sendAction(habitId: Long, action: String) {
+    private fun sendAction(habitId: Long, action: String, snoozeMinutes: Int = 10) {
         if (habitId == -1L) return
         sendBroadcast(
             Intent(this, NotificationActionReceiver::class.java).apply {
                 this.action = action
                 putExtra("habitId", habitId)
+                putExtra("snoozeMinutes", snoozeMinutes)
             }
         )
     }
@@ -52,7 +57,8 @@ private fun AlarmScreen(
     habitName: String,
     canAct: Boolean,
     onChecked: () -> Unit,
-    onSnooze: () -> Unit,
+    onSnooze: (Int) -> Unit,
+    onTomorrow: () -> Unit,
     onDismiss: () -> Unit
 ) {
     Surface(modifier = Modifier.fillMaxSize()) {
@@ -70,8 +76,17 @@ private fun AlarmScreen(
                     Text("Remembered ✓")
                 }
                 Spacer(Modifier.height(10.dp))
-                OutlinedButton(onClick = onSnooze, modifier = Modifier.fillMaxWidth()) {
-                    Text("Snooze 10 min")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onSnooze(10) }, modifier = Modifier.weight(1f)) {
+                        Text("Snooze 10m")
+                    }
+                    OutlinedButton(onClick = { onSnooze(60) }, modifier = Modifier.weight(1f)) {
+                        Text("Snooze 1h")
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = onTomorrow, modifier = Modifier.fillMaxWidth()) {
+                    Text("Reschedule tomorrow 9:00 AM")
                 }
                 Spacer(Modifier.height(10.dp))
             }

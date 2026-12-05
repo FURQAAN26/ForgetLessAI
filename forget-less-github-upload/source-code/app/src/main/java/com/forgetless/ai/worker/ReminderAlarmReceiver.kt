@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.core.app.NotificationCompat
@@ -25,22 +26,28 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         val habitId = intent.getLongExtra("habitId", -1)
         val habitName = intent.getStringExtra("habitName") ?: "an item"
         val importance = intent.getStringExtra("importance") ?: "MEDIUM"
+        val soundUriExtra = intent.getStringExtra("soundUri")
 
         // Play the reminder tone on STREAM_ALARM specifically — this stream is not
         // silenced by the phone's ringer/silent mode, unlike STREAM_NOTIFICATION.
         try {
-            val alarmSound = RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_ALARM)
+            val customUri = soundUriExtra?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+            val alarmSound = customUri
+                ?: RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             val ringtone = RingtoneManager.getRingtone(context, alarmSound)
-            ringtone.audioAttributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            ringtone.play()
-            // Do not leave the alarm tone running forever if the user misses the notification.
-            Handler(Looper.getMainLooper()).postDelayed({
-                try { if (ringtone.isPlaying) ringtone.stop() } catch (_: Exception) { }
-            }, 8_000L)
+                ?: RingtoneManager.getRingtone(context, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
+            ringtone?.let { rt ->
+                rt.audioAttributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                rt.play()
+                // Do not leave the alarm tone running forever if the user misses the notification.
+                Handler(Looper.getMainLooper()).postDelayed({
+                    try { if (rt.isPlaying) rt.stop() } catch (_: Exception) { }
+                }, 8_000L)
+            }
         } catch (e: Exception) {
             // Non-fatal — the notification itself still shows
         }
@@ -109,8 +116,10 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     }
                 }
                 app.services.habitRepository.getHabit(habitId)?.let {
-                    com.forgetless.ai.domain.notification.ReminderScheduler(context)
-                        .scheduleNextReminder(it, after = java.time.LocalDateTime.now().plusMinutes(1))
+                    if (!it.isOneOff && !it.isCompleted) {
+                        com.forgetless.ai.domain.notification.ReminderScheduler(context)
+                            .scheduleNextReminder(it, after = java.time.LocalDateTime.now().plusMinutes(1))
+                    }
                 }
             } finally {
                 pendingResult.finish()

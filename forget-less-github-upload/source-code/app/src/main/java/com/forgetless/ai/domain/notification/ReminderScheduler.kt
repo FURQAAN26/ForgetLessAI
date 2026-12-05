@@ -6,10 +6,14 @@ import android.content.Context
 import android.content.Intent
 import com.forgetless.ai.data.local.entity.HabitEntity
 import com.forgetless.ai.data.local.entity.ImportanceLevel
+import com.forgetless.ai.worker.FullScreenAlarmActivity
 import com.forgetless.ai.worker.ReminderAlarmReceiver
-import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.YearMonth
+import java.time.ZoneId
 
 class ReminderScheduler(private val context: Context) {
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -19,39 +23,47 @@ class ReminderScheduler(private val context: Context) {
         skipToday: Boolean = false,
         after: LocalDateTime = LocalDateTime.now()
     ) {
+        val selected = computeNextTrigger(habit, skipToday, after) ?: return
         val slots = listOfNotNull(habit.reminderTimeMinutes, habit.reminderTime2Minutes).sorted()
-        if (slots.isEmpty()) return
-        var best: LocalDateTime? = null
-        for (offset in 0..7) {
-            if (skipToday && offset == 0) continue
-            val date = after.toLocalDate().plusDays(offset.toLong())
-            val bit = 1 shl (date.dayOfWeek.value - 1)
-            if ((habit.scheduledDaysMask and bit) == 0) continue
-            for (slot in slots) {
-                val dt = LocalDateTime.of(date, LocalTime.of(slot / 60, slot % 60))
-                if (dt.isAfter(after) && (best == null || dt.isBefore(best))) {
-                    best = dt
-                }
-            }
-        }
-        best?.let { selected ->
-            val selectedMinutes = selected.toLocalTime().hour * 60 + selected.toLocalTime().minute
-            val slot = slots.indexOf(selectedMinutes).coerceAtLeast(0)
-            scheduleReminder(habit.id, habit.name, habit.importance, selected.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), slot)
-        }
+        val selectedMinutes = selected.toLocalTime().hour * 60 + selected.toLocalTime().minute
+        val slot = slots.indexOf(selectedMinutes).coerceAtLeast(0)
+        scheduleReminder(
+            habitId = habit.id,
+            habitName = habit.name,
+            importance = habit.importance,
+            triggerAtEpochMillis = selected.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            slot = slot,
+            soundUri = habit.customSoundUri
+        )
     }
 
-    fun scheduleReminder(habitId: Long, habitName: String, importance: ImportanceLevel, triggerAtEpochMillis: Long, slot: Int = 0) {
+    fun scheduleReminder(
+        habitId: Long,
+        habitName: String,
+        importance: ImportanceLevel,
+        triggerAtEpochMillis: Long,
+        slot: Int = 0,
+        soundUri: String? = null
+    ) {
         val intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
-            putExtra("habitId", habitId); putExtra("habitName", habitName); putExtra("importance", importance.name); putExtra("slot", slot)
+            putExtra("habitId", habitId)
+            putExtra("habitName", habitName)
+            putExtra("importance", importance.name)
+            putExtra("slot", slot)
+            if (!soundUri.isNullOrBlank()) putExtra("soundUri", soundUri)
         }
         val requestCode = (habitId * 10 + slot).toInt()
-        val pendingIntent = PendingIntent.getBroadcast(context, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         if (importance == ImportanceLevel.CRITICAL || importance == ImportanceLevel.HIGH) {
             val showIntent = PendingIntent.getActivity(
                 context,
                 requestCode,
-                Intent(context, com.forgetless.ai.worker.FullScreenAlarmActivity::class.java)
+                Intent(context, FullScreenAlarmActivity::class.java)
                     .putExtra("habitId", habitId)
                     .putExtra("habitName", habitName),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -67,8 +79,84 @@ class ReminderScheduler(private val context: Context) {
     fun cancelReminder(habitId: Long) {
         for (slot in 0..1) {
             val intent = Intent(context, ReminderAlarmReceiver::class.java)
-            val pi = PendingIntent.getBroadcast(context, (habitId * 10 + slot).toInt(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val pi = PendingIntent.getBroadcast(
+                context,
+                (habitId * 10 + slot).toInt(),
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
             alarmManager.cancel(pi)
+        }
+    }
+
+    companion object {
+        /** Pure date/time calculation so scheduling logic can be unit-tested on the JVM. */
+        fun computeNextTrigger(
+            habit: HabitEntity,
+            skipToday: Boolean = false,
+            after: LocalDateTime = LocalDateTime.now(),
+            zone: ZoneId = ZoneId.systemDefault()
+        ): LocalDateTime? {
+            if (!habit.isActive || habit.isCompleted) return null
+            val slots = listOfNotNull(habit.reminderTimeMinutes, habit.reminderTime2Minutes).sorted()
+
+            if (habit.isOneOff) {
+                val due = habit.dueAtEpochMillis
+                if (due != null) {
+                    val dueZoned = Instant.ofEpochMilli(due).atZone(zone).toLocalDateTime()
+                    val candidate = if (slots.isNotEmpty()) {
+                        val s = slots.first()
+                        LocalDateTime.of(dueZoned.toLocalDate(), LocalTime.of(s / 60, s % 60))
+                    } else {
+                        dueZoned
+                    }
+                    return if (candidate.isAfter(after)) candidate else null
+                }
+                if (slots.isEmpty()) return null
+                for (offset in 0..1) {
+                    if (skipToday && offset == 0) continue
+                    val date = after.toLocalDate().plusDays(offset.toLong())
+                    for (slot in slots) {
+                        val dt = LocalDateTime.of(date, LocalTime.of(slot / 60, slot % 60))
+                        if (dt.isAfter(after)) return dt
+                    }
+                }
+                return null
+            }
+
+            if (slots.isEmpty()) return null
+
+            if (habit.recurrenceType.equals("MONTHLY", ignoreCase = true)) {
+                val anchorEpoch = habit.dueAtEpochMillis ?: habit.createdAtEpochMillis
+                val anchorDay = Instant.ofEpochMilli(anchorEpoch).atZone(zone).toLocalDate().dayOfMonth
+                for (monthOffset in 0..2) {
+                    val ym = YearMonth.from(after.toLocalDate()).plusMonths(monthOffset.toLong())
+                    val day = anchorDay.coerceAtMost(ym.lengthOfMonth())
+                    val date = ym.atDay(day)
+                    if (skipToday && date == after.toLocalDate()) continue
+                    for (slot in slots) {
+                        val dt = LocalDateTime.of(date, LocalTime.of(slot / 60, slot % 60))
+                        if (dt.isAfter(after)) return dt
+                    }
+                }
+                return null
+            }
+
+            val effectiveMask = if (habit.recurrenceType.equals("DAILY", ignoreCase = true)) 127 else habit.scheduledDaysMask
+            var best: LocalDateTime? = null
+            for (offset in 0..7) {
+                if (skipToday && offset == 0) continue
+                val date = after.toLocalDate().plusDays(offset.toLong())
+                val bit = 1 shl (date.dayOfWeek.value - 1)
+                if ((effectiveMask and bit) == 0) continue
+                for (slot in slots) {
+                    val dt = LocalDateTime.of(date, LocalTime.of(slot / 60, slot % 60))
+                    if (dt.isAfter(after) && (best == null || dt.isBefore(best))) {
+                        best = dt
+                    }
+                }
+            }
+            return best
         }
     }
 }
