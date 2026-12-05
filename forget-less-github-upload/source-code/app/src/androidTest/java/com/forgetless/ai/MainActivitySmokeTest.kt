@@ -51,4 +51,11 @@ class MainActivitySmokeTest {
         composeRule.onAllNodesWithText("Habits").onFirst().performClick()
         composeRule.onNodeWithContentDescription("Add habit").assertIsDisplayed()
     }
+
+    @Test
+    fun bottomNavOpensMoreHubScreen() {
+        completeOnboardingIfShown()
+        composeRule.onAllNodesWithText("More").onFirst().performClick()
+        composeRule.onAllNodesWithText("Explore Workspace").onFirst().assertIsDisplayed()
+    }
 }

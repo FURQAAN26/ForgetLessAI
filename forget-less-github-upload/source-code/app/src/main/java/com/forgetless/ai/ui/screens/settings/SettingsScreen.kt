@@ -2,7 +2,6 @@ package com.forgetless.ai.ui.screens.settings
 
 import android.app.Activity
 import android.content.Intent
-import com.forgetless.ai.domain.auth.FacebookAuthHelper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -10,11 +9,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.forgetless.ai.domain.auth.FacebookAuthHelper
 import com.forgetless.ai.domain.voice.VoiceAssistant
 import com.forgetless.ai.ui.SettingsViewModel
+import com.forgetless.ai.ui.components.FuturisticCard
+import com.forgetless.ai.ui.components.SectionHeader
 import com.forgetless.ai.ui.theme.ThemePreference
 
 @Composable
@@ -25,6 +28,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
     val syncEnabled by viewModel.syncEnabled.collectAsState()
     val authState by viewModel.authState.collectAsState()
     val exportIntent by viewModel.exportEvent.collectAsState()
+    val profile by viewModel.userProfile.collectAsState()
     val context = LocalContext.current
     val voiceAssistant = remember { VoiceAssistant(context) }
     val facebookAuth = remember { FacebookAuthHelper(context) }
@@ -51,106 +55,134 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
-        Text("Appearance", style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(8.dp))
-        SingleChoiceRow(
-            options = listOf("System" to ThemePreference.SYSTEM, "Light" to ThemePreference.LIGHT, "Dark" to ThemePreference.DARK),
-            selected = theme,
-            onSelect = viewModel::setTheme
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        SectionHeader(
+            title = "Settings",
+            subtitle = "Theme, voice reminders, cloud sync, privacy, and diagnostics"
         )
 
-        Spacer(Modifier.height(24.dp))
-        Text("Voice reminders", style = MaterialTheme.typography.titleLarge)
-        SwitchRow("Speak reminders aloud", voiceEnabled) { viewModel.setVoiceEnabled(it) }
-        Button(onClick = {
-            voiceAssistant.initTts { ready -> if (ready) voiceAssistant.speak("${voiceStyle}. This is your ForgetLess reminder voice. Don't leave without the thing you need.") }
-        }) { Text("Test voice") }
-        Spacer(Modifier.height(8.dp))
-        Text("Reminder voice", style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Concise", "Friendly", "Coach").forEach { style ->
-                FilterChip(selected = voiceStyle == style, onClick = { viewModel.setVoiceStyle(style) }, label = { Text(style) })
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-        Text("Cross-device sync", style = MaterialTheme.typography.titleLarge)
-        Text(
-            if (authState.isSignedIn) "Signed in as ${authState.email}" else "Not signed in — sync is off",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        authState.error?.let {
-            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-        }
-        facebookError?.let {
-            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-        }
-
-        if (authState.isSignedIn) {
-            SwitchRow("Sync habits across your devices", syncEnabled) { viewModel.setSyncEnabled(it) }
-            TextButton(onClick = { viewModel.signOut() }) { Text("Sign out") }
-        } else {
-            Button(onClick = {
-                val intent = viewModel.buildSignInIntent()
-                if (intent != null) signInLauncher.launch(intent)
-            }) { Text("Continue with Google") }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = {
-                val activity = context as? Activity
-                if (activity == null) {
-                    facebookError = "Unable to launch Facebook sign-in from this context."
-                    return@OutlinedButton
-                }
-                facebookError = null
-                facebookAuth.launch(activity) { success, error ->
-                    if (success) {
-                        // Firebase persists the session automatically; refresh the visible state.
-                        viewModel.refreshAuthState()
-                    } else {
-                        facebookError = error
-                    }
-                }
-            }) { Text("Continue with Facebook") }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "If nothing happens when you tap this, Firebase hasn't been set up yet — " +
-                    "follow README Step 4 to add google-services.json, which generates the " +
-                    "sign-in configuration this button needs.",
-                style = MaterialTheme.typography.bodyMedium
+        FuturisticCard {
+            Text("Appearance", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(10.dp))
+            SingleChoiceRow(
+                options = listOf("System" to ThemePreference.SYSTEM, "Light" to ThemePreference.LIGHT, "Dark" to ThemePreference.DARK),
+                selected = theme,
+                onSelect = viewModel::setTheme
             )
         }
 
-        Spacer(Modifier.height(24.dp))
-        Text("Privacy", style = MaterialTheme.typography.titleLarge)
-        Text(
-            "All habit data is stored on this device by default. Turning on sync above copies it to " +
-                "your own Firebase account so your other signed-in devices can see it — nothing is shared " +
-                "publicly or with other users.",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = { viewModel.requestExport() }) {
-            Text("Export my data (CSV)")
-        }
-        Spacer(Modifier.height(8.dp))
-        OutlinedButton(
-            onClick = { showDeleteConfirm = true },
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
-        ) {
-            Text("Delete all my data")
+        FuturisticCard {
+            Text("Voice reminders", style = MaterialTheme.typography.titleMedium)
+            SwitchRow("Speak reminders aloud", voiceEnabled) { viewModel.setVoiceEnabled(it) }
+            Button(onClick = {
+                voiceAssistant.initTts { ready ->
+                    if (ready) voiceAssistant.speak("${voiceStyle}. This is your ForgetLess reminder voice. Don't leave without the thing you need.")
+                }
+            }) { Text("Test voice") }
+            Spacer(Modifier.height(10.dp))
+            Text("Reminder voice", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Concise", "Friendly", "Coach").forEach { style ->
+                    FilterChip(selected = voiceStyle == style, onClick = { viewModel.setVoiceStyle(style) }, label = { Text(style) })
+                }
+            }
         }
 
-        Spacer(Modifier.height(24.dp))
-        Text("Profile", style = MaterialTheme.typography.titleLarge)
-        val profile by viewModel.userProfile.collectAsState()
-        Text(if (profile.name.isBlank()) "No profile yet" else "${profile.name} • ${profile.role.ifBlank { "Personal use" }}" )
-        if (profile.purpose.isNotBlank()) Text("Goal: ${profile.purpose}")
-        Spacer(Modifier.height(16.dp))
+        FuturisticCard {
+            Text("Cross-device sync", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                if (authState.isSignedIn) "Signed in as ${authState.email}" else "Not signed in — sync is off",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            authState.error?.let {
+                Spacer(Modifier.height(4.dp))
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            }
+            facebookError?.let {
+                Spacer(Modifier.height(4.dp))
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            }
+            Spacer(Modifier.height(10.dp))
 
-        Text("About", style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(4.dp))
-        DiagnosticsPanel()
+            if (authState.isSignedIn) {
+                SwitchRow("Sync habits across your devices", syncEnabled) { viewModel.setSyncEnabled(it) }
+                TextButton(onClick = { viewModel.signOut() }) { Text("Sign out") }
+            } else {
+                Button(onClick = {
+                    val intent = viewModel.buildSignInIntent()
+                    if (intent != null) signInLauncher.launch(intent)
+                }) { Text("Continue with Google") }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = {
+                    val activity = context as? Activity
+                    if (activity == null) {
+                        facebookError = "Unable to launch Facebook sign-in from this context."
+                        return@OutlinedButton
+                    }
+                    facebookError = null
+                    facebookAuth.launch(activity) { success, error ->
+                        if (success) {
+                            viewModel.refreshAuthState()
+                        } else {
+                            facebookError = error
+                        }
+                    }
+                }) { Text("Continue with Facebook") }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "If nothing happens when you tap this, Firebase hasn't been set up yet — " +
+                        "add google-services.json per README Step 4.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        FuturisticCard {
+            Text("Privacy & Data", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "All habit data is stored on this device by default. Turning on sync copies it to " +
+                    "your own Firebase account so your other signed-in devices can see it.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { viewModel.requestExport() }) {
+                    Text("Export CSV")
+                }
+                OutlinedButton(
+                    onClick = { showDeleteConfirm = true },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Delete all data")
+                }
+            }
+        }
+
+        FuturisticCard {
+            Text("Profile & About", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (profile.name.isBlank()) "No profile yet" else "${profile.name} • ${profile.role.ifBlank { "Personal use" }}",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            if (profile.purpose.isNotBlank()) {
+                Text("Goal: ${profile.purpose}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(10.dp))
+            DiagnosticsPanel()
+        }
     }
 
     if (showDeleteConfirm) {
@@ -191,16 +223,17 @@ private fun DiagnosticsPanel() {
             "Diagnostics unavailable"
         }
     }
-    Text(info, style = MaterialTheme.typography.bodyMedium)
+    Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

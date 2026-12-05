@@ -1,27 +1,39 @@
 package com.forgetless.ai.ui.screens.home
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.forgetless.ai.data.local.entity.EventType
 import com.forgetless.ai.data.remote.weather.WeatherState
+import com.forgetless.ai.domain.gamification.LevelRules
 import com.forgetless.ai.domain.location.LocationResult
+import com.forgetless.ai.domain.risk.RiskCategory
 import com.forgetless.ai.ui.HabitsViewModel
 import com.forgetless.ai.ui.SettingsViewModel
-import com.forgetless.ai.domain.gamification.LevelRules
-import com.forgetless.ai.data.local.entity.EventType
+import com.forgetless.ai.ui.components.AnimatedScoreRing
+import com.forgetless.ai.ui.components.FuturisticCard
+import com.forgetless.ai.ui.components.SectionHeader
+import com.forgetless.ai.ui.components.StatusPill
+import com.forgetless.ai.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.*
 
 @Composable
-fun HomeScreen(viewModel: HabitsViewModel, settingsViewModel: com.forgetless.ai.ui.SettingsViewModel) {
+fun HomeScreen(viewModel: HabitsViewModel, settingsViewModel: SettingsViewModel) {
     val habits by viewModel.todayHabits.collectAsState()
     val risks by viewModel.riskResults.collectAsState()
     val weather by viewModel.weatherState.collectAsState()
@@ -33,7 +45,10 @@ fun HomeScreen(viewModel: HabitsViewModel, settingsViewModel: com.forgetless.ai.
     val greeting = remember { greetingForNow() }
 
     val todaysEvents = remember(events) {
-        events.filter { isToday(it.timestampEpochMillis) && (it.type == com.forgetless.ai.data.local.entity.EventType.REMEMBERED || it.type == com.forgetless.ai.data.local.entity.EventType.FORGOTTEN) }
+        events.filter {
+            isToday(it.timestampEpochMillis) &&
+                (it.type == EventType.REMEMBERED || it.type == EventType.FORGOTTEN)
+        }
     }
     val dailyScore = remember(todaysEvents) {
         if (todaysEvents.isEmpty()) null
@@ -41,43 +56,84 @@ fun HomeScreen(viewModel: HabitsViewModel, settingsViewModel: com.forgetless.ai.
     }
     val xp = events.count { it.type == EventType.REMEMBERED } * 10
     val level = remember(xp) { LevelRules.levelFor(xp) }
+    val animatedLevelProgress by animateFloatAsState(
+        targetValue = level.progress,
+        animationSpec = tween(durationMillis = 600),
+        label = "xpProgress"
+    )
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Column {
-                Text(if (profile.name.isBlank()) greeting else "$greeting, ${profile.name} 👋", style = MaterialTheme.typography.headlineMedium)
-                Text(today, style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(4.dp))
-                Text("Your memory command center 🧠", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        today.uppercase(Locale.getDefault()),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                    if (profile.role.isNotBlank()) {
+                        StatusPill(profile.role, MaterialTheme.colorScheme.primary)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    if (profile.name.isBlank()) greeting else "$greeting, ${profile.name}",
+                    style = MaterialTheme.typography.headlineMedium
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Memory Command Center",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
         item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column { Text("Level ${level.level} ⚡", style = MaterialTheme.typography.titleMedium); Text("$xp XP", style = MaterialTheme.typography.bodyMedium) }
-                        Text("${(level.progress * 100).toInt()}%", style = MaterialTheme.typography.titleMedium)
+            FuturisticCard(accentColor = MaterialTheme.colorScheme.primary) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Level ${level.level}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "$xp XP total • ${(level.progress * 100).toInt()}% to next level",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        LinearProgressIndicator(
+                            progress = { animatedLevelProgress },
+                            modifier = Modifier.fillMaxWidth().height(7.dp)
+                        )
                     }
-                    Spacer(Modifier.height(8.dp))
-                    LinearProgressIndicator(progress = { level.progress }, modifier = Modifier.fillMaxWidth())
-                }
-            }
-        }
-
-        dailyScore?.let { score ->
-            item {
-                Card(Modifier.fillMaxWidth()) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Today's memory score", style = MaterialTheme.typography.titleMedium)
-                        Text("$score%", style = MaterialTheme.typography.headlineMedium)
+                    if (dailyScore != null) {
+                        Spacer(Modifier.width(16.dp))
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            AnimatedScoreRing(
+                                progress = dailyScore / 100f,
+                                centerText = "$dailyScore%",
+                                color = if (dailyScore >= 70) RiskLow else RiskModerate,
+                                size = 62.dp
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text("Today", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
@@ -86,35 +142,86 @@ fun HomeScreen(viewModel: HabitsViewModel, settingsViewModel: com.forgetless.ai.
         item { WeatherLocationCard(weather, location) }
 
         item {
-            Text("Highest forgetting risk right now", style = MaterialTheme.typography.titleMedium)
+            SectionHeader(
+                title = "Highest Forgetting Risk",
+                subtitle = "Items most likely to slip your mind right now"
+            )
         }
         if (risks.isEmpty()) {
-            item { Text("Add a habit to start seeing risk estimates.", style = MaterialTheme.typography.bodyMedium) }
+            item {
+                FuturisticCard {
+                    Text(
+                        "Add a habit from the Habits tab to unlock real-time forgetting risk predictions.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         } else {
-            items(risks.take(3)) { risk ->
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
-                        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                            Text(risk.habitName, style = MaterialTheme.typography.titleMedium)
-                            Text("${risk.score}%", style = MaterialTheme.typography.titleMedium)
-                        }
-                        risk.reasons.firstOrNull()?.let {
-                            Text(it, style = MaterialTheme.typography.bodyMedium)
-                        }
+            items(risks.take(3), key = { "risk_${it.habitId}" }) { risk ->
+                val color = when (risk.category) {
+                    RiskCategory.LOW -> RiskLow
+                    RiskCategory.MODERATE -> RiskModerate
+                    RiskCategory.HIGH -> RiskHigh
+                    RiskCategory.VERY_HIGH -> RiskVeryHigh
+                }
+                FuturisticCard(accentColor = color.copy(alpha = 0.65f)) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(risk.habitName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        StatusPill("${risk.score}%", color)
+                    }
+                    risk.reasons.firstOrNull()?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
 
-        item { Text("Today's habits", style = MaterialTheme.typography.titleMedium) }
+        item {
+            SectionHeader(
+                title = "Due Today",
+                subtitle = if (habits.isEmpty()) "Nothing pending right now" else "${habits.size} scheduled item(s) remaining"
+            )
+        }
         if (habits.isEmpty()) {
-            item { Text("No habits yet — add your first one from the Habits tab.") }
+            item {
+                FuturisticCard {
+                    Text(
+                        "You're all caught up for today — or tap Habits below to add a new item.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         } else {
-            items(habits) { habit ->
-                ListItem(
-                    headlineContent = { Text(habit.name) },
-                    supportingContent = { Text(habit.destination) }
-                )
+            items(habits, key = { "today_${it.id}" }) { habit ->
+                FuturisticCard {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(habit.name, style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                "${habit.destination} • ${habit.category}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        FilledTonalButton(onClick = { viewModel.markRemembered(habit) }) {
+                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Done")
+                        }
+                    }
+                }
             }
         }
     }
@@ -122,37 +229,56 @@ fun HomeScreen(viewModel: HabitsViewModel, settingsViewModel: com.forgetless.ai.
 
 @Composable
 private fun WeatherLocationCard(weather: WeatherState, location: LocationResult?) {
-    Card(Modifier.fillMaxWidth()) {
+    FuturisticCard(accentColor = CyanAccent.copy(alpha = 0.5f)) {
         Row(
-            Modifier.fillMaxWidth().padding(16.dp),
+            Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Text("Location", style = MaterialTheme.typography.labelLarge)
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Place, contentDescription = null, tint = CyanAccent, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Context", style = MaterialTheme.typography.labelLarge)
+                }
+                Spacer(Modifier.height(4.dp))
                 Text(
                     when (location) {
-                        is LocationResult.Success -> "Updated just now"
-                        LocationResult.PermissionDenied -> "Permission needed"
-                        LocationResult.LocationUnavailable -> "Unavailable"
-                        LocationResult.Timeout -> "Timed out"
-                        null -> "Loading…"
+                        is LocationResult.Success -> "GPS active"
+                        LocationResult.PermissionDenied -> "Location permission needed"
+                        LocationResult.LocationUnavailable -> "Location unavailable"
+                        LocationResult.Timeout -> "Location timed out"
+                        null -> "Checking GPS…"
                     },
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
                 when (weather) {
-                    is WeatherState.Loading -> Text("Loading weather…")
+                    is WeatherState.Loading -> Text("Loading weather…", style = MaterialTheme.typography.bodySmall)
                     is WeatherState.Success -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.WbSunny, contentDescription = null)
-                            Spacer(Modifier.width(4.dp))
-                            Text("${weather.snapshot.temperatureC.toInt()}°C — ${weather.snapshot.forecastSummary}")
+                            Icon(Icons.Filled.WbSunny, contentDescription = null, tint = Amber40, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "${weather.snapshot.temperatureC.toInt()}°C • ${weather.snapshot.forecastSummary}",
+                                style = MaterialTheme.typography.titleMedium
+                            )
                         }
-                        if (weather.isStale) Text("Stale data", style = MaterialTheme.typography.bodyMedium)
+                        if (weather.snapshot.isRainLikely) {
+                            Spacer(Modifier.height(4.dp))
+                            StatusPill("Rain ${weather.snapshot.precipitationProbability}%", CyanAccent)
+                        } else if (weather.isStale) {
+                            Text("Stale data", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
-                    is WeatherState.Error -> Text(weather.message, textAlign = TextAlign.End)
+                    is WeatherState.Error -> Text(
+                        weather.message,
+                        textAlign = TextAlign.End,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

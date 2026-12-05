@@ -6,6 +6,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
@@ -23,6 +26,7 @@ import com.forgetless.ai.ui.HabitsViewModel
 import com.forgetless.ai.ui.SettingsViewModel
 import com.forgetless.ai.ui.navigation.Screen
 import com.forgetless.ai.ui.navigation.bottomNavScreens
+import com.forgetless.ai.ui.navigation.primaryBottomNavScreens
 import com.forgetless.ai.ui.screens.checklist.ChecklistScreen
 import com.forgetless.ai.ui.screens.habits.HabitsScreen
 import com.forgetless.ai.ui.screens.home.HomeScreen
@@ -30,6 +34,7 @@ import com.forgetless.ai.ui.screens.onboarding.OnboardingScreen
 import com.forgetless.ai.domain.auth.FacebookAuthBridge
 import com.forgetless.ai.ui.screens.leaderboard.LeaderboardScreen
 import com.forgetless.ai.ui.screens.locationweather.LocationWeatherScreen
+import com.forgetless.ai.ui.screens.more.MoreScreen
 import com.forgetless.ai.ui.screens.risk.RiskScreen
 import com.forgetless.ai.ui.screens.route.RouteScreen
 import com.forgetless.ai.ui.RouteViewModel
@@ -88,6 +93,16 @@ private fun AppScaffold() {
     val settingsViewModel: SettingsViewModel = viewModel()
     val routeViewModel: RouteViewModel = viewModel()
 
+    val navigateTo: (Screen) -> Unit = { screen ->
+        navController.navigate(screen.route) {
+            popUpTo(navController.graph.startDestinationId) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    val currentTitle = (bottomNavScreens + Screen.More).find { it.route == currentRoute }?.label ?: "ForgetLess AI"
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -102,11 +117,7 @@ private fun AppScaffold() {
                         selected = currentRoute == screen.route,
                         onClick = {
                             scope.launch { drawerState.close() }
-                            navController.navigate(screen.route) {
-                                popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
+                            navigateTo(screen)
                         },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
@@ -117,19 +128,52 @@ private fun AppScaffold() {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(bottomNavScreens.find { it.route == currentRoute }?.label ?: "ForgetLess AI") },
+                    title = { Text(currentTitle) },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background
+                    ),
                     navigationIcon = {
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
                             Icon(Icons.Filled.Menu, contentDescription = "Menu")
                         }
                     }
                 )
+            },
+            bottomBar = {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 4.dp
+                ) {
+                    val moreRoutes = setOf(
+                        Screen.More.route,
+                        Screen.Checklist.route,
+                        Screen.LocationWeather.route,
+                        Screen.Route.route,
+                        Screen.Leaderboard.route,
+                        Screen.Settings.route
+                    )
+                    primaryBottomNavScreens.forEach { screen ->
+                        val isSelected = if (screen == Screen.More) {
+                            currentRoute in moreRoutes
+                        } else {
+                            currentRoute == screen.route
+                        }
+                        NavigationBarItem(
+                            selected = isSelected,
+                            onClick = { navigateTo(screen) },
+                            icon = { Icon(screen.icon, contentDescription = screen.label) },
+                            label = { Text(screen.label) }
+                        )
+                    }
+                }
             }
         ) { padding ->
             NavHost(
                 navController = navController,
                 startDestination = Screen.Home.route,
-                modifier = Modifier.padding(padding)
+                modifier = Modifier.padding(padding),
+                enterTransition = { fadeIn(animationSpec = tween(180)) },
+                exitTransition = { fadeOut(animationSpec = tween(140)) }
             ) {
                 composable(Screen.Home.route) { HomeScreen(habitsViewModel, settingsViewModel) }
                 composable(Screen.Habits.route) { HabitsScreen(habitsViewModel) }
@@ -140,6 +184,7 @@ private fun AppScaffold() {
                 composable(Screen.Route.route) { RouteScreen(routeViewModel) }
                 composable(Screen.Leaderboard.route) { LeaderboardScreen(habitsViewModel) }
                 composable(Screen.Settings.route) { SettingsScreen(settingsViewModel) }
+                composable(Screen.More.route) { MoreScreen(onNavigate = navigateTo) }
             }
         }
     }

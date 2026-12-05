@@ -15,7 +15,12 @@ sealed class Screen(val route: String, val label: String, val icon: ImageVector)
     object Route : Screen("route", "Route", Icons.Filled.Directions)
     object Leaderboard : Screen("leaderboard", "Board", Icons.Filled.EmojiEvents)
     object Settings : Screen("settings", "Settings", Icons.Filled.Settings)
+    object More : Screen("more", "More", Icons.Filled.Apps)
 }
+
+val primaryBottomNavScreens = listOf(
+    Screen.Home, Screen.Habits, Screen.Risk, Screen.Stats, Screen.More
+)
 
 val bottomNavScreens = listOf(
     Screen.Home, Screen.Habits, Screen.Checklist, Screen.Risk,

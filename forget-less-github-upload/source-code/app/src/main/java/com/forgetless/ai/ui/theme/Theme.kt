@@ -14,20 +14,28 @@ import androidx.compose.ui.platform.LocalContext
 private val LightColors = lightColorScheme(
     primary = Indigo40,
     onPrimary = Color.White,
+    primaryContainer = Color(0xFFE8E5FF),
+    onPrimaryContainer = IndigoDark,
     secondary = Teal40,
     tertiary = Amber40,
     background = SurfaceLight,
-    surface = SurfaceLight
+    surface = SurfaceLightElevated,
+    surfaceVariant = Color(0xFFECEFF8),
+    outlineVariant = BorderLight
 )
 
 private val DarkColors = darkColorScheme(
     primary = Indigo80,
     onPrimary = IndigoDark,
+    primaryContainer = Color(0xFF231E54),
+    onPrimaryContainer = Color(0xFFE2DFFF),
     secondary = Teal80,
+    onSecondary = Color(0xFF062E2A),
     tertiary = Amber80,
     background = SurfaceDark,
     surface = SurfaceDarkElevated,
-    surfaceVariant = Color(0xFF1A1F35)
+    surfaceVariant = SurfaceDarkCard,
+    outlineVariant = BorderDark
 )
 
 /** Three-way theme choice stored in Settings: SYSTEM follows the OS, others force a mode. */
