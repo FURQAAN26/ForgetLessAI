@@ -14,17 +14,21 @@ data class RiskResult(
     val score: Int,
     val category: RiskCategory,
     val reasons: List<String>,
-    val isLowConfidence: Boolean
+    val isLowConfidence: Boolean,
+    val suggestedAction: String = "",
+    val priorityScore: Int = score
 )
 
-// Compatibility adapter used by the UI. The actual scoring model lives in OccurrenceRiskEngine.
+// Compatibility adapter used by the UI. The core occurrence scoring model lives in OccurrenceRiskEngine.
 class RiskEngine {
     fun evaluate(
         habit: HabitEntity,
         recentEvents: List<HabitEventEntity>,
         isHeadingToMatchingDestination: Boolean,
         isRainForecast: Boolean,
-        alreadyCheckedToday: Boolean
+        alreadyCheckedToday: Boolean,
+        nowEpochMillis: Long = System.currentTimeMillis(),
+        focusSessionsForHabit: Int = 0
     ): RiskResult {
         // Collapse multiple reminder responses on the same calendar day into one scheduled
         // occurrence. A second reminder must never make one forgotten day count twice.
@@ -45,7 +49,7 @@ class RiskEngine {
         // during migration instead of pretending there is no history.
         if (outcomes.isEmpty() && (habit.timesRemembered + habit.timesForgotten) > 0) {
             outcomes = (List(habit.timesForgotten) { Outcome.FORGOTTEN } +
-                    List(habit.timesRemembered) { Outcome.REMEMBERED })
+                List(habit.timesRemembered) { Outcome.REMEMBERED })
                 .takeLast(OccurrenceRiskEngine.WINDOW)
         }
         val importance = when (habit.importance) {
@@ -58,14 +62,72 @@ class RiskEngine {
         val result = OccurrenceRiskEngine.evaluate(
             RiskInput(habit.name, importance, days, outcomes)
         )
-        val adjustedScore = if (alreadyCheckedToday) (result.score - 30).coerceAtLeast(0) else result.score
+
+        var score = result.score
+        val extraReasons = mutableListOf<String>()
+
+        // Deadline urgency adjustment for pending items with deadlines
+        val dueAt = habit.dueAtEpochMillis
+        var deadlineUrgencyBonus = 0
+        if (!habit.isCompleted && dueAt != null) {
+            val hoursRemaining = (dueAt - nowEpochMillis) / 3_600_000.0
+            when {
+                hoursRemaining < 0 -> {
+                    score += 20
+                    deadlineUrgencyBonus = 25
+                    extraReasons.add("Deadline has passed — needs immediate attention.")
+                }
+                hoursRemaining <= 6.0 -> {
+                    score += 15
+                    deadlineUrgencyBonus = 20
+                    extraReasons.add("Due within 6 hours — high priority.")
+                }
+                hoursRemaining <= 24.0 -> {
+                    score += 10
+                    deadlineUrgencyBonus = 12
+                    extraReasons.add("Due within 24 hours.")
+                }
+            }
+        }
+
+        if (focusSessionsForHabit > 0) {
+            score -= 5
+            extraReasons.add("Recent Focus Mode session reinforces recall.")
+        }
+
+        if (alreadyCheckedToday) {
+            score -= 30
+        }
+
+        val adjustedScore = score.coerceIn(0, 100)
         val adjustedLevel = OccurrenceRiskEngine.levelFor(adjustedScore)
+
         val adjustedReasons = buildList {
+            addAll(extraReasons)
             addAll(result.reasons)
-            if (isHeadingToMatchingDestination) add("This item matches your usual context: ${habit.destination}.")
-            if (isRainForecast && isWeatherRelevant(habit)) add("Rain may make this item more relevant today.")
+            if (isHeadingToMatchingDestination) add("Matches today's usual context: ${habit.destination}.")
+            if (isRainForecast && isWeatherRelevant(habit)) add("Rain is forecast — keep this ready before leaving.")
             if (alreadyCheckedToday) add("Already checked today.")
-        }.take(5)
+        }.distinct().take(5)
+
+        val suggestion = buildSuggestion(
+            habit = habit,
+            level = adjustedLevel,
+            consecutiveForgotten = result.consecutiveForgotten,
+            isRainRelevant = isRainForecast && isWeatherRelevant(habit),
+            alreadyCheckedToday = alreadyCheckedToday,
+            dueAtEpochMillis = dueAt,
+            nowEpochMillis = nowEpochMillis
+        )
+
+        val importanceWeight = when (habit.importance) {
+            ImportanceLevel.CRITICAL -> 15
+            ImportanceLevel.HIGH -> 8
+            ImportanceLevel.MEDIUM -> 0
+            ImportanceLevel.LOW -> -5
+        }
+        val priorityScore = (adjustedScore + deadlineUrgencyBonus + importanceWeight).coerceAtLeast(0)
+
         return RiskResult(
             habitId = habit.id,
             habitName = habit.name,
@@ -77,8 +139,35 @@ class RiskEngine {
                 RiskLevel.CRITICAL -> RiskCategory.VERY_HIGH
             },
             reasons = adjustedReasons,
-            isLowConfidence = result.lowConfidence
+            isLowConfidence = result.lowConfidence,
+            suggestedAction = suggestion,
+            priorityScore = priorityScore
         )
+    }
+
+    private fun buildSuggestion(
+        habit: HabitEntity,
+        level: RiskLevel,
+        consecutiveForgotten: Int,
+        isRainRelevant: Boolean,
+        alreadyCheckedToday: Boolean,
+        dueAtEpochMillis: Long?,
+        nowEpochMillis: Long
+    ): String {
+        if (alreadyCheckedToday) return "Already logged today — no extra reminder needed."
+        if (!habit.isCompleted && dueAtEpochMillis != null) {
+            val hoursLeft = (dueAtEpochMillis - nowEpochMillis) / 3_600_000.0
+            if (hoursLeft < 0) return "Overdue: complete now or reschedule in Habits."
+            if (hoursLeft <= 6.0) return "Start a 25m Focus session on \"${habit.name}\" to finish before the deadline."
+        }
+        if (isRainRelevant) return "Place \"${habit.name}\" near your doorway or bag ahead of rain."
+        if (consecutiveForgotten >= 3 && habit.reminderTime2Minutes == null) {
+            return "Forgotten $consecutiveForgotten times in a row — add a 2nd reminder 15 min before leaving."
+        }
+        if (level == RiskLevel.CRITICAL || level == RiskLevel.HIGH) {
+            return "High risk: keep High/Critical alarm enabled so it bypasses silent mode."
+        }
+        return "On track — keep your scheduled reminder active."
     }
 
     private fun isWeatherRelevant(habit: HabitEntity): Boolean {

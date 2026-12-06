@@ -14,11 +14,14 @@ import androidx.core.app.NotificationCompat
 import com.forgetless.ai.ForgetLessApp
 import com.forgetless.ai.MainActivity
 import com.forgetless.ai.R
+import com.forgetless.ai.data.local.entity.EventType
+import com.forgetless.ai.domain.notification.ReminderScheduler
+import com.forgetless.ai.domain.voice.VoiceAssistant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
-import com.forgetless.ai.domain.voice.VoiceAssistant
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ReminderAlarmReceiver : BroadcastReceiver() {
 
@@ -27,9 +30,75 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         val habitName = intent.getStringExtra("habitName") ?: "an item"
         val importance = intent.getStringExtra("importance") ?: "MEDIUM"
         val soundUriExtra = intent.getStringExtra("soundUri")
+        if (habitId == -1L) return
 
-        // Play the reminder tone on STREAM_ALARM specifically — this stream is not
-        // silenced by the phone's ringer/silent mode, unlike STREAM_NOTIFICATION.
+        val app = context.applicationContext as ForgetLessApp
+        val pendingResult = goAsync()
+
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val repo = app.services.habitRepository
+                val habit = repo.getHabit(habitId)
+                if (habit == null || !habit.isActive || habit.isCompleted) return@launch
+
+                // Anti-spam check: skip if already remembered today or if a reminder fired < 4 min ago.
+                val recent = repo.recentEvents(habitId, 10)
+                val now = System.currentTimeMillis()
+                val startOfToday = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                    set(java.util.Calendar.MINUTE, 0)
+                    set(java.util.Calendar.SECOND, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
+                }.timeInMillis
+                val rememberedToday = recent.any {
+                    it.type == EventType.REMEMBERED && it.timestampEpochMillis >= startOfToday
+                }
+                if (rememberedToday) return@launch
+
+                val sentVeryRecently = recent.any {
+                    it.type == EventType.REMINDER_SENT && (now - it.timestampEpochMillis) < 4 * 60_000L
+                }
+                if (sentVeryRecently) return@launch
+
+                repo.recordReminderSent(habitId)
+
+                withContext(Dispatchers.Main) {
+                    playReminderSound(context, soundUriExtra)
+                    postReminderNotification(context, habitId, habitName, importance)
+                }
+
+                val voiceEnabled = app.services.settingsRepository.voiceEnabled.first()
+                val voiceStyle = app.services.settingsRepository.voiceStyle.first()
+                if (voiceEnabled) {
+                    withContext(Dispatchers.Main) {
+                        val voice = VoiceAssistant(context)
+                        voice.initTts { ready ->
+                            if (ready) {
+                                val message = when (voiceStyle) {
+                                    "Concise" -> "Reminder: don't forget $habitName."
+                                    "Coach" -> "You've got this. Take $habitName with you before you leave."
+                                    else -> "Quick reminder: you usually need $habitName around this time."
+                                }
+                                voice.speak(message)
+                                Handler(Looper.getMainLooper()).postDelayed({ voice.shutdown() }, 5000L)
+                            }
+                        }
+                    }
+                }
+
+                if (!habit.isOneOff && !habit.isCompleted) {
+                    ReminderScheduler(context).scheduleNextReminder(
+                        habit,
+                        after = java.time.LocalDateTime.now().plusMinutes(1)
+                    )
+                }
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    private fun playReminderSound(context: Context, soundUriExtra: String?) {
         try {
             val customUri = soundUriExtra?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
             val alarmSound = customUri
@@ -43,15 +112,16 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build()
                 rt.play()
-                // Do not leave the alarm tone running forever if the user misses the notification.
                 Handler(Looper.getMainLooper()).postDelayed({
                     try { if (rt.isPlaying) rt.stop() } catch (_: Exception) { }
                 }, 8_000L)
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // Non-fatal — the notification itself still shows
         }
+    }
 
+    private fun postReminderNotification(context: Context, habitId: Long, habitName: String, importance: String) {
         val channel = if (importance == "CRITICAL" || importance == "HIGH")
             ForgetLessApp.CHANNEL_CRITICAL else ForgetLessApp.CHANNEL_STANDARD
 
@@ -72,7 +142,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         val notification = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Don't forget: $habitName")
-            .setContentText("You're about to leave — check this off before you go.")
+            .setContentText("Check this off or snooze if you're not ready yet.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setFullScreenIntent(
@@ -93,38 +163,6 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.notify(habitId.toInt(), notification)
-
-        val app = context.applicationContext as ForgetLessApp
-        val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                app.services.habitRepository.recordReminderSent(habitId)
-                val voiceEnabled = app.services.settingsRepository.voiceEnabled.first()
-                val voiceStyle = app.services.settingsRepository.voiceStyle.first()
-                if (voiceEnabled) {
-                    val voice = VoiceAssistant(context)
-                    voice.initTts { ready ->
-                        if (ready) {
-                            val message = when (voiceStyle) {
-                                "Concise" -> "Reminder: don't forget $habitName."
-                                "Coach" -> "You've got this. Take $habitName with you before you leave."
-                                else -> "Quick reminder: you usually need $habitName around this time."
-                            }
-                            voice.speak(message)
-                            Handler(Looper.getMainLooper()).postDelayed({ voice.shutdown() }, 5000L)
-                        }
-                    }
-                }
-                app.services.habitRepository.getHabit(habitId)?.let {
-                    if (!it.isOneOff && !it.isCompleted) {
-                        com.forgetless.ai.domain.notification.ReminderScheduler(context)
-                            .scheduleNextReminder(it, after = java.time.LocalDateTime.now().plusMinutes(1))
-                    }
-                }
-            } finally {
-                pendingResult.finish()
-            }
-        }
     }
 
     private fun actionPendingIntent(context: Context, habitId: Long, action: String): PendingIntent {

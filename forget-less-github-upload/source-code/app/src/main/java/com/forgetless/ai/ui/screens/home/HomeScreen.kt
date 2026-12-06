@@ -19,7 +19,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.forgetless.ai.data.local.entity.EventType
 import com.forgetless.ai.data.remote.weather.WeatherState
-import com.forgetless.ai.domain.gamification.LevelRules
 import com.forgetless.ai.domain.location.LocationResult
 import com.forgetless.ai.domain.risk.RiskCategory
 import com.forgetless.ai.ui.HabitsViewModel
@@ -39,7 +38,7 @@ fun HomeScreen(viewModel: HabitsViewModel, settingsViewModel: SettingsViewModel)
     val weather by viewModel.weatherState.collectAsState()
     val location by viewModel.locationResult.collectAsState()
     val events by viewModel.allEvents.collectAsState()
-    val focusXp by viewModel.focusXp.collectAsState()
+    val summary by viewModel.gamificationSummary.collectAsState()
     val profile by settingsViewModel.userProfile.collectAsState()
 
     val today = remember { SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(Date()) }
@@ -55,8 +54,8 @@ fun HomeScreen(viewModel: HabitsViewModel, settingsViewModel: SettingsViewModel)
         if (todaysEvents.isEmpty()) null
         else (todaysEvents.count { it.type == EventType.REMEMBERED } * 100) / todaysEvents.size
     }
-    val xp = events.count { it.type == EventType.REMEMBERED } * 10 + focusXp
-    val level = remember(xp) { LevelRules.levelFor(xp) }
+    val xp = summary.totalXp
+    val level = summary.levelInfo
     val animatedLevelProgress by animateFloatAsState(
         targetValue = level.progress,
         animationSpec = tween(durationMillis = 600),
@@ -113,7 +112,7 @@ fun HomeScreen(viewModel: HabitsViewModel, settingsViewModel: SettingsViewModel)
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "$xp XP total • ${(level.progress * 100).toInt()}% to next level",
+                            "$xp XP • ${summary.currentStreak}d streak • ${summary.unlockedCount}/${summary.achievements.size} badges",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -178,6 +177,14 @@ fun HomeScreen(viewModel: HabitsViewModel, settingsViewModel: SettingsViewModel)
                     risk.reasons.firstOrNull()?.let {
                         Spacer(Modifier.height(6.dp))
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (risk.suggestedAction.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "AI Tip: ${risk.suggestedAction}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
                     }
                 }
             }

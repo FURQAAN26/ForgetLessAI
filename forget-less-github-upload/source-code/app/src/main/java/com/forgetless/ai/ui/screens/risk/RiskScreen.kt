@@ -81,12 +81,20 @@ private fun RiskCard(risk: RiskResult) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                if (risk.suggestedAction.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Suggestion: ${risk.suggestedAction}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
                 if (risk.isLowConfidence) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "Limited data — estimate sharpens over time",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

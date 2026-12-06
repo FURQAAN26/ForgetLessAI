@@ -10,6 +10,10 @@ import com.forgetless.ai.data.local.entity.HabitEventEntity
 import com.forgetless.ai.data.local.entity.ImportanceLevel
 import com.forgetless.ai.data.local.entity.SubtaskEntity
 import com.forgetless.ai.data.remote.weather.WeatherState
+import com.forgetless.ai.domain.gamification.GamificationEvaluator
+import com.forgetless.ai.domain.gamification.GamificationSummary
+import com.forgetless.ai.domain.gamification.LeagueRules
+import com.forgetless.ai.domain.gamification.LevelRules
 import com.forgetless.ai.domain.location.GeofenceHelper
 import com.forgetless.ai.domain.location.LocationResult
 import com.forgetless.ai.domain.location.LocationTracker
@@ -51,6 +55,22 @@ class HabitsViewModel(application: Application) : AndroidViewModel(application) 
     val focusSessions: StateFlow<List<FocusSessionEntity>> =
         app.services.focusSessionDao.observeAll()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val gamificationSummary: StateFlow<GamificationSummary> =
+        combine(activeHabits, allEvents, focusSessions) { habits, events, sessions ->
+            GamificationEvaluator.evaluate(habits, events, sessions)
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            GamificationSummary(
+                totalXp = 0,
+                levelInfo = LevelRules.levelFor(0),
+                leagueProgress = LeagueRules.progressFor(0),
+                currentStreak = 0,
+                bestStreak = 0,
+                achievements = emptyList()
+            )
+        )
 
     val todayHabits: StateFlow<List<HabitEntity>> = combine(activeHabits, allEvents) { habits, events ->
         val now = Calendar.getInstance()
@@ -123,7 +143,7 @@ class HabitsViewModel(application: Application) : AndroidViewModel(application) 
         refreshLocationAndWeather()
         refreshGeofences() // re-arm in case they were cleared (e.g. after a reboot)
         viewModelScope.launch {
-            combine(activeHabits, allEvents) { _, _ -> Unit }.collect { recomputeRisk() }
+            combine(activeHabits, allEvents, focusSessions) { _, _, _ -> Unit }.collect { recomputeRisk() }
         }
     }
 
@@ -216,9 +236,14 @@ class HabitsViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun recomputeRisk() = viewModelScope.launch {
-        val habits = activeHabits.value
+        val habits = activeHabits.value.filter { !it.isCompleted }
         val weather = (_weatherState.value as? WeatherState.Success)?.snapshot
+        val completedFocusByHabit = focusSessions.value
+            .filter { it.wasCompleted && it.habitId != null }
+            .groupingBy { it.habitId!! }
+            .eachCount()
         val today = Calendar.getInstance()
+        val nowMillis = System.currentTimeMillis()
         val results = habits.map { habit ->
             val recent = repo.recentEvents(habit.id, 20)
             val todayMask = 1 shl ((today.get(Calendar.DAY_OF_WEEK) + 5) % 7)
@@ -226,12 +251,13 @@ class HabitsViewModel(application: Application) : AndroidViewModel(application) 
             riskEngine.evaluate(
                 habit = habit,
                 recentEvents = recent,
-                isHeadingToMatchingDestination = isMatchingDay, // simplified: "usual day" stands in
-                // for "heading there now" until live route detection (Stage: Maps) is wired in.
+                isHeadingToMatchingDestination = isMatchingDay,
                 isRainForecast = weather?.isRainLikely ?: false,
-                alreadyCheckedToday = habit.lastUsedAtEpochMillis?.let { isToday(it) } ?: false
+                alreadyCheckedToday = habit.lastUsedAtEpochMillis?.let { isToday(it) } ?: false,
+                nowEpochMillis = nowMillis,
+                focusSessionsForHabit = completedFocusByHabit[habit.id] ?: 0
             )
-        }.sortedByDescending { it.score }
+        }.sortedByDescending { it.priorityScore }
         _riskResults.value = results
     }
 

@@ -11,22 +11,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.forgetless.ai.data.local.entity.EventType
 import com.forgetless.ai.domain.gamification.League
-import com.forgetless.ai.domain.gamification.LeagueRules
-import com.forgetless.ai.domain.gamification.LevelRules
 import com.forgetless.ai.ui.HabitsViewModel
 import com.forgetless.ai.ui.components.FuturisticCard
 import com.forgetless.ai.ui.components.SectionHeader
 import com.forgetless.ai.ui.components.StatusPill
+import com.forgetless.ai.ui.theme.Amber40
+import com.forgetless.ai.ui.theme.CyanAccent
+import com.forgetless.ai.ui.theme.RiskLow
 
 @Composable
 fun LeaderboardScreen(viewModel: HabitsViewModel) {
-    val events by viewModel.allEvents.collectAsState()
-    val focusXp by viewModel.focusXp.collectAsState()
-    val xp = events.count { it.type == EventType.REMEMBERED } * 10 + focusXp
-    val level = LevelRules.levelFor(xp)
-    val league = LeagueRules.progressFor(xp)
+    val summary by viewModel.gamificationSummary.collectAsState()
+    val xp = summary.totalXp
+    val level = summary.levelInfo
+    val league = summary.leagueProgress
     val animatedLevelProgress by animateFloatAsState(
         targetValue = level.progress,
         animationSpec = tween(durationMillis = 600),
@@ -40,8 +39,8 @@ fun LeaderboardScreen(viewModel: HabitsViewModel) {
     ) {
         item {
             SectionHeader(
-                title = "Memory League",
-                subtitle = "Progress earned from real remembered actions"
+                title = "Memory League & Achievements",
+                subtitle = "Streaks, XP bonuses, and milestones earned from real activity"
             )
         }
         item {
@@ -81,20 +80,65 @@ fun LeaderboardScreen(viewModel: HabitsViewModel) {
                 }
             }
         }
+
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FuturisticCard(modifier = Modifier.weight(1f), accentColor = Amber40.copy(alpha = 0.55f)) {
+                    Text("${summary.currentStreak} days", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Amber40)
+                    Text("Current Streak 🔥", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                FuturisticCard(modifier = Modifier.weight(1f), accentColor = CyanAccent.copy(alpha = 0.55f)) {
+                    Text("${summary.bestStreak} days", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = CyanAccent)
+                    Text("Best Streak", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        item {
+            SectionHeader(
+                title = "Achievements (${summary.unlockedCount}/${summary.achievements.size})",
+                subtitle = "Unlocked automatically from streaks, focus, and consistency"
+            )
+        }
+        items(summary.achievements, key = { it.id }) { badge ->
+            FuturisticCard(
+                accentColor = if (badge.unlocked) RiskLow.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Text(badge.emoji, style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(badge.title, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                badge.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    StatusPill(
+                        if (badge.unlocked) "Unlocked" else "Locked",
+                        if (badge.unlocked) RiskLow else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
         item { SectionHeader(title = "XP Breakdown") }
         item {
             FuturisticCard {
                 XpRow("Remembered scheduled item", "+10 XP")
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                XpRow("Answered via reminder / prepared early", "+5 XP each")
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 XpRow("Completed Focus session (5+ min)", "+2 XP/min +5 bonus")
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                XpRow("3-day streak milestone", "+15 XP")
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                XpRow("7-day streak milestone", "+40 XP")
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                XpRow("14-day streak milestone", "+80 XP")
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                XpRow("30-day streak milestone", "+150 XP")
+                XpRow("Streak milestones (3 / 7 / 14 / 30d)", "+15 / +40 / +80 / +150 XP")
             }
         }
         item { SectionHeader(title = "League Tiers") }
