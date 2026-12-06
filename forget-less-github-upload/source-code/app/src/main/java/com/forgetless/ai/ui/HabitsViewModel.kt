@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.forgetless.ai.ForgetLessApp
+import com.forgetless.ai.data.local.entity.FocusSessionEntity
 import com.forgetless.ai.data.local.entity.HabitEntity
 import com.forgetless.ai.data.local.entity.HabitEventEntity
 import com.forgetless.ai.data.local.entity.ImportanceLevel
@@ -42,6 +43,14 @@ class HabitsViewModel(application: Application) : AndroidViewModel(application) 
         repo.observeAllSubtasks()
             .map { list -> list.groupBy { it.habitId } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val focusXp: StateFlow<Int> =
+        app.services.focusSessionDao.observeTotalFocusXp()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val focusSessions: StateFlow<List<FocusSessionEntity>> =
+        app.services.focusSessionDao.observeAll()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val todayHabits: StateFlow<List<HabitEntity>> = combine(activeHabits, allEvents) { habits, events ->
         val now = Calendar.getInstance()

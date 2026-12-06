@@ -22,12 +22,15 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.forgetless.ai.ui.FocusPhase
+import com.forgetless.ai.ui.FocusViewModel
 import com.forgetless.ai.ui.HabitsViewModel
 import com.forgetless.ai.ui.SettingsViewModel
 import com.forgetless.ai.ui.navigation.Screen
 import com.forgetless.ai.ui.navigation.bottomNavScreens
 import com.forgetless.ai.ui.navigation.primaryBottomNavScreens
 import com.forgetless.ai.ui.screens.checklist.ChecklistScreen
+import com.forgetless.ai.ui.screens.focus.FocusScreen
 import com.forgetless.ai.ui.screens.habits.HabitsScreen
 import com.forgetless.ai.ui.screens.home.HomeScreen
 import com.forgetless.ai.ui.screens.onboarding.OnboardingScreen
@@ -92,6 +95,11 @@ private fun AppScaffold() {
     val habitsViewModel: HabitsViewModel = viewModel()
     val settingsViewModel: SettingsViewModel = viewModel()
     val routeViewModel: RouteViewModel = viewModel()
+    val focusViewModel: FocusViewModel = viewModel()
+    val focusState by focusViewModel.uiState.collectAsState()
+    val isDistractionFree = currentRoute == Screen.Focus.route &&
+        focusState.distractionFree &&
+        (focusState.phase == FocusPhase.FOCUS || focusState.phase == FocusPhase.BREAK)
 
     val navigateTo: (Screen) -> Unit = { screen ->
         navController.navigate(screen.route) {
@@ -105,6 +113,7 @@ private fun AppScaffold() {
 
     ModalNavigationDrawer(
         drawerState = drawerState,
+        gesturesEnabled = !isDistractionFree,
         drawerContent = {
             ModalDrawerSheet {
                 Spacer(Modifier.height(16.dp))
@@ -127,43 +136,48 @@ private fun AppScaffold() {
     ) {
         Scaffold(
             topBar = {
-                TopAppBar(
-                    title = { Text(currentTitle) },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
-                    ),
-                    navigationIcon = {
-                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                            Icon(Icons.Filled.Menu, contentDescription = "Menu")
+                if (!isDistractionFree) {
+                    TopAppBar(
+                        title = { Text(currentTitle) },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background
+                        ),
+                        navigationIcon = {
+                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                Icon(Icons.Filled.Menu, contentDescription = "Menu")
+                            }
                         }
-                    }
-                )
+                    )
+                }
             },
             bottomBar = {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 4.dp
-                ) {
-                    val moreRoutes = setOf(
-                        Screen.More.route,
-                        Screen.Checklist.route,
-                        Screen.LocationWeather.route,
-                        Screen.Route.route,
-                        Screen.Leaderboard.route,
-                        Screen.Settings.route
-                    )
-                    primaryBottomNavScreens.forEach { screen ->
-                        val isSelected = if (screen == Screen.More) {
-                            currentRoute in moreRoutes
-                        } else {
-                            currentRoute == screen.route
-                        }
-                        NavigationBarItem(
-                            selected = isSelected,
-                            onClick = { navigateTo(screen) },
-                            icon = { Icon(screen.icon, contentDescription = screen.label) },
-                            label = { Text(screen.label) }
+                if (!isDistractionFree) {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 4.dp
+                    ) {
+                        val moreRoutes = setOf(
+                            Screen.More.route,
+                            Screen.Checklist.route,
+                            Screen.Stats.route,
+                            Screen.LocationWeather.route,
+                            Screen.Route.route,
+                            Screen.Leaderboard.route,
+                            Screen.Settings.route
                         )
+                        primaryBottomNavScreens.forEach { screen ->
+                            val isSelected = if (screen == Screen.More) {
+                                currentRoute in moreRoutes
+                            } else {
+                                currentRoute == screen.route
+                            }
+                            NavigationBarItem(
+                                selected = isSelected,
+                                onClick = { navigateTo(screen) },
+                                icon = { Icon(screen.icon, contentDescription = screen.label) },
+                                label = { Text(screen.label) }
+                            )
+                        }
                     }
                 }
             }
@@ -177,6 +191,7 @@ private fun AppScaffold() {
             ) {
                 composable(Screen.Home.route) { HomeScreen(habitsViewModel, settingsViewModel) }
                 composable(Screen.Habits.route) { HabitsScreen(habitsViewModel) }
+                composable(Screen.Focus.route) { FocusScreen(focusViewModel) }
                 composable(Screen.Checklist.route) { ChecklistScreen(habitsViewModel) }
                 composable(Screen.Risk.route) { RiskScreen(habitsViewModel) }
                 composable(Screen.Stats.route) { StatsScreen(habitsViewModel) }

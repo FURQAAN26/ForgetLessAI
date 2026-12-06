@@ -1,6 +1,7 @@
 package com.forgetless.ai.data.repository
 
 import android.content.Context
+import com.forgetless.ai.data.local.dao.FocusSessionDao
 import com.forgetless.ai.data.local.dao.HabitDao
 import com.forgetless.ai.data.local.dao.HabitEventDao
 import com.forgetless.ai.data.local.dao.SavedDestinationDao
@@ -22,13 +23,15 @@ class DataManagementRepository(
     private val destinationDao: SavedDestinationDao,
     private val settingsRepository: SettingsRepository,
     private val syncService: SyncService,
-    private val subtaskDao: SubtaskDao? = null
+    private val subtaskDao: SubtaskDao? = null,
+    private val focusSessionDao: FocusSessionDao? = null
 ) {
     suspend fun deleteEverything() {
         // Cancel any pending alarms for habits that are about to be deleted.
         val scheduler = ReminderScheduler(context)
         habitDao.getAllOnce().forEach { habit -> scheduler.cancelReminder(habit.id) }
 
+        focusSessionDao?.deleteAll()
         subtaskDao?.deleteAll()
         habitEventDao.deleteAll()
         habitDao.deleteAll()

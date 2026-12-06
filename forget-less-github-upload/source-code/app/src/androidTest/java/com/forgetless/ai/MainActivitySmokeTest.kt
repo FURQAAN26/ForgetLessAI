@@ -58,4 +58,11 @@ class MainActivitySmokeTest {
         composeRule.onAllNodesWithText("More").onFirst().performClick()
         composeRule.onAllNodesWithText("Explore Workspace").onFirst().assertIsDisplayed()
     }
+
+    @Test
+    fun bottomNavOpensFocusModeScreen() {
+        completeOnboardingIfShown()
+        composeRule.onAllNodesWithText("Focus").onFirst().performClick()
+        composeRule.onAllNodesWithText("Focus Mode").onFirst().assertIsDisplayed()
+    }
 }

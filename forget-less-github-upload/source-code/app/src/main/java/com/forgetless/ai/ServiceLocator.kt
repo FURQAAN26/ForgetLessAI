@@ -29,6 +29,7 @@ class ServiceLocator(context: Context) {
     val destinationDao by lazy { database.savedDestinationDao() }
     val habitEventDao by lazy { database.habitEventDao() }
     val subtaskDao by lazy { database.subtaskDao() }
+    val focusSessionDao by lazy { database.focusSessionDao() }
 
     val weatherRepository by lazy { WeatherRepository() }
 
@@ -41,7 +42,8 @@ class ServiceLocator(context: Context) {
     val dataManagementRepository by lazy {
         DataManagementRepository(
             appContext, database.habitDao(), database.habitEventDao(),
-            database.savedDestinationDao(), settingsRepository, syncService, database.subtaskDao()
+            database.savedDestinationDao(), settingsRepository, syncService, database.subtaskDao(),
+            database.focusSessionDao()
         )
     }
 

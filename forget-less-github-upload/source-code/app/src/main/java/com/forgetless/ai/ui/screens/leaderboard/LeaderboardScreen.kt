@@ -23,7 +23,8 @@ import com.forgetless.ai.ui.components.StatusPill
 @Composable
 fun LeaderboardScreen(viewModel: HabitsViewModel) {
     val events by viewModel.allEvents.collectAsState()
-    val xp = events.count { it.type == EventType.REMEMBERED } * 10
+    val focusXp by viewModel.focusXp.collectAsState()
+    val xp = events.count { it.type == EventType.REMEMBERED } * 10 + focusXp
     val level = LevelRules.levelFor(xp)
     val league = LeagueRules.progressFor(xp)
     val animatedLevelProgress by animateFloatAsState(
@@ -84,6 +85,8 @@ fun LeaderboardScreen(viewModel: HabitsViewModel) {
         item {
             FuturisticCard {
                 XpRow("Remembered scheduled item", "+10 XP")
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                XpRow("Completed Focus session (5+ min)", "+2 XP/min +5 bonus")
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 XpRow("3-day streak milestone", "+15 XP")
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))

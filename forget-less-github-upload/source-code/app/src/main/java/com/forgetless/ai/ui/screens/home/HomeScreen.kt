@@ -39,6 +39,7 @@ fun HomeScreen(viewModel: HabitsViewModel, settingsViewModel: SettingsViewModel)
     val weather by viewModel.weatherState.collectAsState()
     val location by viewModel.locationResult.collectAsState()
     val events by viewModel.allEvents.collectAsState()
+    val focusXp by viewModel.focusXp.collectAsState()
     val profile by settingsViewModel.userProfile.collectAsState()
 
     val today = remember { SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(Date()) }
@@ -54,7 +55,7 @@ fun HomeScreen(viewModel: HabitsViewModel, settingsViewModel: SettingsViewModel)
         if (todaysEvents.isEmpty()) null
         else (todaysEvents.count { it.type == EventType.REMEMBERED } * 100) / todaysEvents.size
     }
-    val xp = events.count { it.type == EventType.REMEMBERED } * 10
+    val xp = events.count { it.type == EventType.REMEMBERED } * 10 + focusXp
     val level = remember(xp) { LevelRules.levelFor(xp) }
     val animatedLevelProgress by animateFloatAsState(
         targetValue = level.progress,

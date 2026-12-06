@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 sealed class Screen(val route: String, val label: String, val icon: ImageVector) {
     object Home : Screen("home", "Home", Icons.Filled.Home)
     object Habits : Screen("habits", "Habits", Icons.AutoMirrored.Filled.List)
+    object Focus : Screen("focus", "Focus", Icons.Filled.Timer)
     object Checklist : Screen("checklist", "Checklist", Icons.Filled.CheckCircle)
     object Risk : Screen("risk", "Risk", Icons.Filled.Warning)
     object Stats : Screen("stats", "Stats", Icons.Filled.Analytics)
@@ -19,10 +20,10 @@ sealed class Screen(val route: String, val label: String, val icon: ImageVector)
 }
 
 val primaryBottomNavScreens = listOf(
-    Screen.Home, Screen.Habits, Screen.Risk, Screen.Stats, Screen.More
+    Screen.Home, Screen.Habits, Screen.Focus, Screen.Risk, Screen.More
 )
 
 val bottomNavScreens = listOf(
-    Screen.Home, Screen.Habits, Screen.Checklist, Screen.Risk,
+    Screen.Home, Screen.Habits, Screen.Focus, Screen.Checklist, Screen.Risk,
     Screen.Stats, Screen.LocationWeather, Screen.Route, Screen.Leaderboard, Screen.Settings
 )

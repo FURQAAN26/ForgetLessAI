@@ -18,10 +18,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.forgetless.ai.data.local.entity.EventType
 import com.forgetless.ai.data.local.entity.HabitEventEntity
+import com.forgetless.ai.domain.focus.FocusRules
 import com.forgetless.ai.ui.HabitsViewModel
 import com.forgetless.ai.ui.components.FuturisticCard
 import com.forgetless.ai.ui.components.SectionHeader
 import com.forgetless.ai.ui.components.StatusPill
+import com.forgetless.ai.ui.theme.CyanAccent
 import com.forgetless.ai.ui.theme.RiskHigh
 import com.forgetless.ai.ui.theme.RiskLow
 import java.text.SimpleDateFormat
@@ -31,6 +33,19 @@ import java.util.*
 fun StatsScreen(viewModel: HabitsViewModel) {
     val events by viewModel.allEvents.collectAsState()
     val habits by viewModel.activeHabits.collectAsState()
+    val focusSessions by viewModel.focusSessions.collectAsState()
+
+    val startOfToday = remember {
+        Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+    val focusStats = remember(focusSessions, startOfToday) {
+        FocusRules.summarize(focusSessions, startOfToday)
+    }
 
     val remembered = events.count { it.type == EventType.REMEMBERED }
     val forgotten = events.count { it.type == EventType.FORGOTTEN }
@@ -49,13 +64,32 @@ fun StatsScreen(viewModel: HabitsViewModel) {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         SectionHeader(
-            title = "Memory Statistics",
-            subtitle = "Real activity logged across your habits"
+            title = "Productivity & Memory Stats",
+            subtitle = "Real activity logged across habits and Focus Mode"
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StatBox("Remembered", remembered, RiskLow, Modifier.weight(1f))
             StatBox("Forgotten", forgotten, RiskHigh, Modifier.weight(1f))
+        }
+
+        FuturisticCard(accentColor = CyanAccent.copy(alpha = 0.55f)) {
+            Text("Focus Productivity", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Text("${focusStats.completedSessions}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Sessions", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Column {
+                    Text("${focusStats.totalFocusMinutes}m", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Total Focus", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Column {
+                    Text("+${focusStats.totalFocusXp} XP", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = RiskLow)
+                    Text("Earned", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
 
         FuturisticCard {
