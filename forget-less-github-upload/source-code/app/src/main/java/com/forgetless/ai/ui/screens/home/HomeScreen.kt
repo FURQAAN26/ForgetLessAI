@@ -1,5 +1,8 @@
 package com.forgetless.ai.ui.screens.home
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
@@ -7,7 +10,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.*
@@ -27,6 +32,7 @@ import com.forgetless.ai.ui.components.AnimatedScoreRing
 import com.forgetless.ai.ui.components.FuturisticCard
 import com.forgetless.ai.ui.components.SectionHeader
 import com.forgetless.ai.ui.components.StatusPill
+import com.forgetless.ai.ui.components.VoiceTaskDialog
 import com.forgetless.ai.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.*
@@ -40,6 +46,13 @@ fun HomeScreen(viewModel: HabitsViewModel, settingsViewModel: SettingsViewModel)
     val events by viewModel.allEvents.collectAsState()
     val summary by viewModel.gamificationSummary.collectAsState()
     val profile by settingsViewModel.userProfile.collectAsState()
+    val hasCalendarPermission by viewModel.hasCalendarPermission.collectAsState()
+    val calendarEvents by viewModel.upcomingCalendarEvents.collectAsState()
+    var showVoiceDialog by remember { mutableStateOf(false) }
+
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { viewModel.refreshCalendarEvents() }
 
     val today = remember { SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(Date()) }
     val greeting = remember { greetingForNow() }
@@ -142,6 +155,79 @@ fun HomeScreen(viewModel: HabitsViewModel, settingsViewModel: SettingsViewModel)
         item { WeatherLocationCard(weather, location) }
 
         item {
+            FuturisticCard(
+                accentColor = Indigo40.copy(alpha = 0.6f),
+                onClick = { showVoiceDialog = true }
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Voice Assistant", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Speak to create a task, check risk, or hear today's items",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    FilledTonalIconButton(onClick = { showVoiceDialog = true }) {
+                        Icon(Icons.Filled.Mic, contentDescription = "Open Voice Assistant")
+                    }
+                }
+            }
+        }
+
+        item {
+            FuturisticCard(accentColor = Teal40.copy(alpha = 0.5f)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = Teal40, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Upcoming Calendar", style = MaterialTheme.typography.titleMedium)
+                    }
+                    if (hasCalendarPermission) {
+                        TextButton(onClick = { viewModel.refreshCalendarEvents() }) { Text("Refresh") }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                if (!hasCalendarPermission) {
+                    Text(
+                        "Connect your device calendar to see upcoming events and detect scheduling conflicts.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = {
+                        calendarPermissionLauncher.launch(
+                            arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+                        )
+                    }) { Text("Connect Calendar") }
+                } else if (calendarEvents.isEmpty()) {
+                    Text(
+                        "No upcoming events in the next 7 days.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    val fmt = remember { SimpleDateFormat("EEE, MMM d • h:mm a", Locale.getDefault()) }
+                    calendarEvents.take(3).forEach { ev ->
+                        Text(
+                            "• ${ev.title} (${fmt.format(Date(ev.startMillis))})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
             SectionHeader(
                 title = "Highest Forgetting Risk",
                 subtitle = "Items most likely to slip your mind right now"
@@ -232,6 +318,14 @@ fun HomeScreen(viewModel: HabitsViewModel, settingsViewModel: SettingsViewModel)
                 }
             }
         }
+    }
+
+    if (showVoiceDialog) {
+        VoiceTaskDialog(
+            viewModel = viewModel,
+            onDismiss = { showVoiceDialog = false },
+            onOpenManualEditor = { showVoiceDialog = false }
+        )
     }
 }
 

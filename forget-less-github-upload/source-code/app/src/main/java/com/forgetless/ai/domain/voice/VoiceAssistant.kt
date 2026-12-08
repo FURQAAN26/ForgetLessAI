@@ -10,6 +10,7 @@ import java.util.Locale
 
 sealed class VoiceCommand {
     data class MarkRemembered(val itemName: String) : VoiceCommand()
+    data class CreateTask(val parsed: ParsedVoiceTask) : VoiceCommand()
     object WhatsMyRisk : VoiceCommand()
     object ReadTodayChecklist : VoiceCommand()
     data class Unknown(val heardText: String) : VoiceCommand()
@@ -53,7 +54,7 @@ class VoiceAssistant(private val context: Context) {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
     }
 
-    /** Very small, transparent rule-based parser — easy for a beginner to extend. */
+    /** Rule-based parser supporting status queries and natural-language task creation. */
     fun parseCommand(heardText: String): VoiceCommand {
         val text = heardText.lowercase().trim()
         return when {
@@ -61,8 +62,9 @@ class VoiceAssistant(private val context: Context) {
                 val item = text.removePrefix("mark").substringBefore("as remembered").trim()
                 VoiceCommand.MarkRemembered(item)
             }
-            text.contains("risk") -> VoiceCommand.WhatsMyRisk
-            text.contains("checklist") || text.contains("what do i need") -> VoiceCommand.ReadTodayChecklist
+            text.contains("what's my risk") || text.contains("whats my risk") || text == "risk" -> VoiceCommand.WhatsMyRisk
+            text.contains("read checklist") || text.contains("what do i need") -> VoiceCommand.ReadTodayChecklist
+            text.isNotBlank() -> VoiceCommand.CreateTask(VoiceTaskParser.parse(heardText))
             else -> VoiceCommand.Unknown(heardText)
         }
     }

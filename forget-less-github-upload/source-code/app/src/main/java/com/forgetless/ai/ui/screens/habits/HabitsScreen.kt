@@ -14,12 +14,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,6 +37,7 @@ import com.forgetless.ai.data.local.entity.SubtaskEntity
 import com.forgetless.ai.ui.HabitsViewModel
 import com.forgetless.ai.ui.components.FuturisticCard
 import com.forgetless.ai.ui.components.StatusPill
+import com.forgetless.ai.ui.components.VoiceTaskDialog
 import com.forgetless.ai.ui.theme.CyanAccent
 import com.forgetless.ai.ui.theme.RiskHigh
 import com.forgetless.ai.ui.theme.RiskLow
@@ -53,9 +57,11 @@ fun HabitsScreen(viewModel: HabitsViewModel) {
     val todayHabits by viewModel.todayHabits.collectAsState()
     val allHabits by viewModel.activeHabits.collectAsState()
     val subtasksMap by viewModel.subtasksByHabit.collectAsState()
+    val hasCalendarWrite by viewModel.hasCalendarWritePermission.collectAsState()
     var filterMode by remember { mutableStateOf(HabitFilter.TODAY) }
     var editingHabit by remember { mutableStateOf<HabitEntity?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var showVoiceDialog by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<HabitEntity?>(null) }
     var reschedulingHabit by remember { mutableStateOf<HabitEntity?>(null) }
     var searchQuery by remember { mutableStateOf("") }
@@ -81,8 +87,19 @@ fun HabitsScreen(viewModel: HabitsViewModel) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showAddDialog = true }) {
-                Icon(Icons.Filled.Add, "Add habit")
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SmallFloatingActionButton(
+                    onClick = { showVoiceDialog = true },
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Icon(Icons.Filled.Mic, "Add by voice")
+                }
+                FloatingActionButton(onClick = { showAddDialog = true }) {
+                    Icon(Icons.Filled.Add, "Add habit")
+                }
             }
         }
     ) { padding ->
@@ -155,6 +172,9 @@ fun HabitsScreen(viewModel: HabitsViewModel) {
                             onForgotten = { viewModel.markForgotten(habit) },
                             onReopen = { viewModel.reopenTask(habit) },
                             onReschedule = { reschedulingHabit = habit },
+                            onSyncCalendar = if (hasCalendarWrite && !habit.isCompleted) {
+                                { viewModel.syncHabitToCalendar(habit) }
+                            } else null,
                             onEdit = { editingHabit = habit },
                             onDeleteRequest = { pendingDelete = habit }
                         )
@@ -164,8 +184,17 @@ fun HabitsScreen(viewModel: HabitsViewModel) {
         }
     }
 
+    if (showVoiceDialog) {
+        VoiceTaskDialog(
+            viewModel = viewModel,
+            onDismiss = { showVoiceDialog = false },
+            onOpenManualEditor = { showAddDialog = true }
+        )
+    }
+
     if (showAddDialog) {
         HabitEditDialog(
+            viewModel = viewModel,
             initial = null,
             initialSubtasks = emptyList(),
             onDismiss = { showAddDialog = false },
@@ -177,6 +206,7 @@ fun HabitsScreen(viewModel: HabitsViewModel) {
     }
     editingHabit?.let { current ->
         HabitEditDialog(
+            viewModel = viewModel,
             initial = current,
             initialSubtasks = subtasksMap[current.id].orEmpty(),
             onDismiss = { editingHabit = null },
@@ -220,6 +250,7 @@ private fun HabitCard(
     onForgotten: () -> Unit,
     onReopen: () -> Unit,
     onReschedule: () -> Unit,
+    onSyncCalendar: (() -> Unit)?,
     onEdit: () -> Unit,
     onDeleteRequest: () -> Unit
 ) {
@@ -269,6 +300,9 @@ private fun HabitCard(
                 )
             }
             Row {
+                if (onSyncCalendar != null) {
+                    IconButton(onClick = onSyncCalendar) { Icon(Icons.Filled.CalendarMonth, "Add to Calendar") }
+                }
                 if (!habit.isCompleted) {
                     IconButton(onClick = onReschedule) { Icon(Icons.Filled.Schedule, "Reschedule") }
                 }
@@ -363,6 +397,7 @@ private fun RescheduleDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HabitEditDialog(
+    viewModel: HabitsViewModel,
     initial: HabitEntity?,
     initialSubtasks: List<SubtaskEntity>,
     onDismiss: () -> Unit,
@@ -490,6 +525,26 @@ private fun HabitEditDialog(
                         }
                     }
                     if (secondEnabled) TextButton(onClick = { secondEnabled = false }) { Text("Remove second reminder") }
+                }
+
+                val conflicts = remember(dueAtMillis, firstTime) {
+                    viewModel.findSchedulingConflicts(dueAtMillis, firstTime)
+                }
+                if (conflicts.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    FuturisticCard(accentColor = RiskModerate) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Warning, contentDescription = null, tint = RiskModerate, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "Calendar conflict: ${conflicts.first().title}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        TextButton(onClick = {
+                            viewModel.suggestConflictFreeMinutes(dueAtMillis, firstTime)?.let { firstTime = it }
+                        }) { Text("Use conflict-free time") }
+                    }
                 }
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

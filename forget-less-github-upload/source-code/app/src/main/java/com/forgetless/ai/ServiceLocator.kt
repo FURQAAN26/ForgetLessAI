@@ -6,6 +6,7 @@ import com.forgetless.ai.data.local.ForgetLessDatabase
 import com.forgetless.ai.data.remote.firebase.FirestoreSyncService
 import com.forgetless.ai.data.remote.route.RouteRepository
 import com.forgetless.ai.data.remote.weather.WeatherRepository
+import com.forgetless.ai.data.repository.CalendarRepository
 import com.forgetless.ai.data.repository.DataManagementRepository
 import com.forgetless.ai.data.repository.HabitRepository
 import com.forgetless.ai.data.repository.SettingsRepository
@@ -36,6 +37,8 @@ class ServiceLocator(context: Context) {
     val riskEngine by lazy { RiskEngine() }
 
     val settingsRepository by lazy { SettingsRepository(appContext) }
+
+    val calendarRepository by lazy { CalendarRepository(appContext) }
 
     val csvExporter by lazy { CsvExporter(appContext) }
 

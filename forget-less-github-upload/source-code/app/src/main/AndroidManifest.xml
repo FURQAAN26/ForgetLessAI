@@ -29,6 +29,10 @@
     <!-- Voice commands (offline SpeechRecognizer) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Optional Calendar integration for upcoming events, conflict checks, and task sync -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+
     <!-- Bluetooth: only to show which audio device reminders will play through -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 

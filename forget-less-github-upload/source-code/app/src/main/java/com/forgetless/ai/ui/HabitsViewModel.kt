@@ -10,6 +10,8 @@ import com.forgetless.ai.data.local.entity.HabitEventEntity
 import com.forgetless.ai.data.local.entity.ImportanceLevel
 import com.forgetless.ai.data.local.entity.SubtaskEntity
 import com.forgetless.ai.data.remote.weather.WeatherState
+import com.forgetless.ai.data.repository.CalendarConflictChecker
+import com.forgetless.ai.data.repository.CalendarEventItem
 import com.forgetless.ai.domain.gamification.GamificationEvaluator
 import com.forgetless.ai.domain.gamification.GamificationSummary
 import com.forgetless.ai.domain.gamification.LeagueRules
@@ -19,12 +21,17 @@ import com.forgetless.ai.domain.location.LocationResult
 import com.forgetless.ai.domain.location.LocationTracker
 import com.forgetless.ai.domain.notification.ReminderScheduler
 import com.forgetless.ai.domain.risk.RiskResult
+import com.forgetless.ai.domain.voice.ParsedVoiceTask
+import com.forgetless.ai.domain.voice.VoiceCommand
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import java.util.Calendar
-import java.time.DayOfWeek
+import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
+import java.util.Calendar
 
 class HabitsViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -36,6 +43,16 @@ class HabitsViewModel(application: Application) : AndroidViewModel(application) 
     private val reminderScheduler = ReminderScheduler(application)
     private val geofenceHelper = GeofenceHelper(application)
     private val settingsRepository = app.services.settingsRepository
+    private val calendarRepo = app.services.calendarRepository
+
+    private val _hasCalendarPermission = MutableStateFlow(calendarRepo.hasReadPermission())
+    val hasCalendarPermission: StateFlow<Boolean> = _hasCalendarPermission
+
+    private val _hasCalendarWritePermission = MutableStateFlow(calendarRepo.hasWritePermission())
+    val hasCalendarWritePermission: StateFlow<Boolean> = _hasCalendarWritePermission
+
+    private val _upcomingCalendarEvents = MutableStateFlow<List<CalendarEventItem>>(emptyList())
+    val upcomingCalendarEvents: StateFlow<List<CalendarEventItem>> = _upcomingCalendarEvents
 
     val activeHabits: StateFlow<List<HabitEntity>> =
         repo.observeActiveHabits().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -142,8 +159,135 @@ class HabitsViewModel(application: Application) : AndroidViewModel(application) 
     init {
         refreshLocationAndWeather()
         refreshGeofences() // re-arm in case they were cleared (e.g. after a reboot)
+        refreshCalendarEvents()
         viewModelScope.launch {
             combine(activeHabits, allEvents, focusSessions) { _, _, _ -> Unit }.collect { recomputeRisk() }
+        }
+    }
+
+    fun refreshCalendarEvents() = viewModelScope.launch {
+        val canRead = calendarRepo.hasReadPermission()
+        _hasCalendarPermission.value = canRead
+        _hasCalendarWritePermission.value = calendarRepo.hasWritePermission()
+        if (canRead) {
+            _upcomingCalendarEvents.value = withContext(Dispatchers.IO) {
+                calendarRepo.getUpcomingEvents(daysAhead = 7)
+            }
+        } else {
+            _upcomingCalendarEvents.value = emptyList()
+        }
+    }
+
+    fun candidateTriggerEpochMillis(dueAtMillis: Long?, reminderTimeMinutes: Int?): Long? {
+        val minutes = reminderTimeMinutes ?: return dueAtMillis
+        val zone = ZoneId.systemDefault()
+        val date = if (dueAtMillis != null) {
+            Instant.ofEpochMilli(dueAtMillis).atZone(zone).toLocalDate()
+        } else {
+            val nowTime = LocalTime.now()
+            val candidateTime = LocalTime.of(minutes / 60, minutes % 60)
+            if (candidateTime.isAfter(nowTime)) LocalDate.now() else LocalDate.now().plusDays(1)
+        }
+        return date.atTime(minutes / 60, minutes % 60).atZone(zone).toInstant().toEpochMilli()
+    }
+
+    fun findSchedulingConflicts(dueAtMillis: Long?, reminderTimeMinutes: Int?): List<CalendarEventItem> {
+        val candidate = candidateTriggerEpochMillis(dueAtMillis, reminderTimeMinutes) ?: return emptyList()
+        return CalendarConflictChecker.findConflicts(candidate, 30, _upcomingCalendarEvents.value)
+    }
+
+    fun suggestConflictFreeMinutes(dueAtMillis: Long?, reminderTimeMinutes: Int?): Int? {
+        val candidate = candidateTriggerEpochMillis(dueAtMillis, reminderTimeMinutes) ?: return null
+        val freeEpoch = CalendarConflictChecker.suggestFreeSlotAfter(candidate, 30, _upcomingCalendarEvents.value)
+        val local = Instant.ofEpochMilli(freeEpoch).atZone(ZoneId.systemDefault()).toLocalTime()
+        return local.hour * 60 + local.minute
+    }
+
+    fun syncHabitToCalendar(habit: HabitEntity) = viewModelScope.launch {
+        if (!calendarRepo.hasWritePermission()) {
+            _celebrationMessage.value = "Calendar write permission is needed to add events."
+            return@launch
+        }
+        val start = candidateTriggerEpochMillis(habit.dueAtEpochMillis, habit.reminderTimeMinutes)
+            ?: (System.currentTimeMillis() + 3_600_000L)
+        val ok = withContext(Dispatchers.IO) {
+            calendarRepo.addTaskToDeviceCalendar(
+                title = habit.name,
+                description = habit.notes ?: "ForgetLess AI (${habit.category})",
+                location = habit.destination,
+                startEpochMillis = start
+            )
+        }
+        if (ok) {
+            refreshCalendarEvents()
+            _celebrationMessage.value = "Added \"${habit.name}\" to your device calendar."
+        } else {
+            _celebrationMessage.value = "No writable calendar found on this device."
+        }
+    }
+
+    fun createTaskFromVoice(
+        parsed: ParsedVoiceTask,
+        titleOverride: String,
+        destinationOverride: String,
+        reminderMinutesOverride: Int,
+        alsoSyncCalendar: Boolean
+    ) = viewModelScope.launch {
+        val zone = ZoneId.systemDefault()
+        val dueAtMillis = parsed.dueDateOffsetDays?.let { offset ->
+            LocalDate.now().plusDays(offset.toLong())
+                .atTime(reminderMinutesOverride / 60, reminderMinutesOverride % 60)
+                .atZone(zone)
+                .toInstant()
+                .toEpochMilli()
+        }
+        val entity = HabitEntity(
+            name = titleOverride.trim(),
+            category = "Voice",
+            importance = parsed.importance,
+            destination = destinationOverride.trim(),
+            reminderTimeMinutes = reminderMinutesOverride,
+            scheduledDaysMask = 127,
+            createdAtEpochMillis = System.currentTimeMillis(),
+            isOneOff = parsed.isOneOff,
+            dueAtEpochMillis = dueAtMillis,
+            recurrenceType = if (parsed.isOneOff) "NONE" else "DAILY"
+        )
+        val id = repo.saveHabit(entity)
+        val saved = entity.copy(id = id)
+        reminderScheduler.scheduleNextReminder(saved)
+        if (alsoSyncCalendar && calendarRepo.hasWritePermission()) {
+            syncHabitToCalendar(saved)
+        } else {
+            _celebrationMessage.value = "Created \"${saved.name}\" via Voice Assistant."
+        }
+    }
+
+    fun executeVoiceStatusCommand(command: VoiceCommand): String {
+        return when (command) {
+            is VoiceCommand.MarkRemembered -> {
+                val match = activeHabits.value.firstOrNull {
+                    it.name.contains(command.itemName, ignoreCase = true)
+                }
+                if (match != null) {
+                    markRemembered(match)
+                    "Marked ${match.name} as remembered."
+                } else {
+                    "I couldn't find an item named ${command.itemName}."
+                }
+            }
+            VoiceCommand.WhatsMyRisk -> {
+                val top = riskResults.value.firstOrNull()
+                if (top == null) "You have no habits tracked yet."
+                else "Highest risk is ${top.habitName} at ${top.score} percent. ${top.suggestedAction}"
+            }
+            VoiceCommand.ReadTodayChecklist -> {
+                val today = todayHabits.value
+                if (today.isEmpty()) "You are all caught up for today."
+                else "Today you still have ${today.take(5).joinToString(", ") { it.name }}."
+            }
+            is VoiceCommand.CreateTask -> "Ready to create ${command.parsed.title}."
+            is VoiceCommand.Unknown -> "I didn't understand: ${command.heardText}"
         }
     }
 
