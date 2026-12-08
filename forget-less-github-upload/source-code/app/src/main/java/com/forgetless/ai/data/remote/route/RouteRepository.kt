@@ -8,6 +8,16 @@ import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 
+data class MapRouteOption(
+    val index: Int,
+    val label: String,
+    val points: List<LatLng>,
+    val encodedPolyline: String,
+    val distanceMeters: Int,
+    val durationSeconds: Int,
+    val staticDurationSeconds: Int
+)
+
 sealed class RouteState {
     object Idle : RouteState()
     object Loading : RouteState()
@@ -16,12 +26,17 @@ sealed class RouteState {
         val distanceMeters: Int,
         val durationSeconds: Int,
         val staticDurationSeconds: Int = durationSeconds,
-        val alternativePolylines: List<List<LatLng>> = emptyList()
+        val alternativePolylines: List<List<LatLng>> = emptyList(),
+        val options: List<MapRouteOption> = emptyList()
     ) : RouteState()
     data class Error(val message: String) : RouteState()
 }
 
-class RouteRepository(private val apiKey: String) {
+class RouteRepository(
+    private val apiKey: String,
+    private val androidPackage: String? = null,
+    private val androidCertSha1: String? = null
+) {
 
     private val api: RouteApi by lazy {
         val logging = HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC }
@@ -47,6 +62,8 @@ class RouteRepository(private val apiKey: String) {
             val intermediates = waypoint?.let { listOf(WaypointBody(LocationBody(LatLngBody(it.latitude, it.longitude)))) }
             val response = api.computeRoutes(
                 apiKey = apiKey,
+                androidPackage = androidPackage,
+                androidCert = androidCertSha1,
                 request = ComputeRoutesRequest(
                     origin = WaypointBody(LocationBody(LatLngBody(origin.latitude, origin.longitude))),
                     destination = WaypointBody(LocationBody(LatLngBody(destination.latitude, destination.longitude))),
@@ -60,20 +77,30 @@ class RouteRepository(private val apiKey: String) {
                 return RouteState.Error("Route request failed (HTTP ${response.code()}). Check your API key and that Routes API is enabled.")
             }
             val allRoutes = response.body()?.routes.orEmpty()
-            val primary = allRoutes.firstOrNull()
+            val options = allRoutes.mapIndexedNotNull { idx, r ->
+                val encoded = r.polyline?.encodedPolyline ?: return@mapIndexedNotNull null
+                val liveSec = r.duration?.removeSuffix("s")?.toIntOrNull() ?: 0
+                val staticSec = r.staticDuration?.removeSuffix("s")?.toIntOrNull() ?: liveSec
+                MapRouteOption(
+                    index = idx,
+                    label = if (idx == 0) "Fastest Route" else "Alternative ${idx + 1}",
+                    points = decodePolyline(encoded),
+                    encodedPolyline = encoded,
+                    distanceMeters = r.distanceMeters ?: 0,
+                    durationSeconds = liveSec,
+                    staticDurationSeconds = staticSec
+                )
+            }
+            val primary = options.firstOrNull()
                 ?: return RouteState.Error("No route found between those points.")
-            val encoded = primary.polyline?.encodedPolyline
-                ?: return RouteState.Error("Route response had no path data.")
-            val liveSec = primary.duration?.removeSuffix("s")?.toIntOrNull() ?: 0
-            val staticSec = primary.staticDuration?.removeSuffix("s")?.toIntOrNull() ?: liveSec
-            val alts = allRoutes.drop(1).mapNotNull { r -> r.polyline?.encodedPolyline?.let(::decodePolyline) }
 
             RouteState.Success(
-                points = decodePolyline(encoded),
-                distanceMeters = primary.distanceMeters ?: 0,
-                durationSeconds = liveSec,
-                staticDurationSeconds = staticSec,
-                alternativePolylines = alts
+                points = primary.points,
+                distanceMeters = primary.distanceMeters,
+                durationSeconds = primary.durationSeconds,
+                staticDurationSeconds = primary.staticDurationSeconds,
+                alternativePolylines = options.drop(1).map { it.points },
+                options = options
             )
         } catch (e: Exception) {
             RouteState.Error("Couldn't reach the routing service — check your internet connection.")
@@ -108,6 +135,9 @@ class RouteRepository(private val apiKey: String) {
             }
         }
     }
+
+    fun decodePolylineSafe(encoded: String): List<LatLng> =
+        if (encoded.isBlank()) emptyList() else runCatching { decodePolyline(encoded) }.getOrDefault(emptyList())
 
     /** Decodes Google's polyline encoding format (the standard algorithm every Maps API uses). */
     private fun decodePolyline(encoded: String): List<LatLng> {

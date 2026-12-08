@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.forgetless.ai.ForgetLessApp
 import com.forgetless.ai.data.local.entity.SavedDestinationEntity
 import com.forgetless.ai.data.local.entity.SavedRouteEntity
+import com.forgetless.ai.data.remote.route.MapRouteOption
 import com.forgetless.ai.data.remote.route.RouteState
 import com.forgetless.ai.data.remote.weather.WeatherState
 import com.forgetless.ai.domain.location.CommuteAdvice
@@ -54,10 +55,23 @@ class RouteViewModel(application: Application) : AndroidViewModel(application) {
     private val _commuteAdvice = MutableStateFlow<CommuteAdvice?>(null)
     val commuteAdvice: StateFlow<CommuteAdvice?> = _commuteAdvice
 
+    private val _selectedOptionIndex = MutableStateFlow(0)
+    val selectedOptionIndex: StateFlow<Int> = _selectedOptionIndex
+
     private val _commuteCheckMessage = MutableStateFlow<String?>(null)
     val commuteCheckMessage: StateFlow<String?> = _commuteCheckMessage
 
     val hasMapsKey: Boolean get() = app.services.mapsApiKey.isNotBlank()
+
+    fun hasLocationPermission(): Boolean = locationTracker.hasLocationPermission()
+
+    fun selectOption(index: Int) {
+        _selectedOptionIndex.value = index
+    }
+
+    fun clearMessage() {
+        _commuteCheckMessage.value = null
+    }
 
     fun loadCurrentLocation() = viewModelScope.launch {
         val result = locationTracker.getCurrentLocation()
@@ -66,14 +80,176 @@ class RouteViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private suspend fun resolveOrigin(): LatLng? {
+        _currentLocation.value?.let { return it }
+        val result = locationTracker.getCurrentLocation()
+        if (result is LocationResult.Success) {
+            val latLng = LatLng(result.latitude, result.longitude)
+            _currentLocation.value = latLng
+            return latLng
+        }
+        return null
+    }
+
     fun fetchRouteTo(destination: SavedDestinationEntity) = viewModelScope.launch {
-        val origin = _currentLocation.value
+        _selectedOptionIndex.value = 0
+        val origin = resolveOrigin()
         if (origin == null) {
-            _routeState.value = RouteState.Error("Current location not available yet.")
+            _routeState.value = RouteState.Error("Current location not available yet — allow location permission and tap Refresh GPS.")
             return@launch
         }
         _routeState.value = RouteState.Loading
         _routeState.value = routeRepository.getRoute(origin, LatLng(destination.latitude, destination.longitude))
+    }
+
+    fun previewSavedRouteOnMap(destination: SavedDestinationEntity, route: SavedRouteEntity) = viewModelScope.launch {
+        _selectedOptionIndex.value = 0
+        if (route.encodedPolyline.isNotBlank()) {
+            val pts = routeRepository.decodePolylineSafe(route.encodedPolyline)
+            if (pts.isNotEmpty()) {
+                val secs = route.avgDurationMins * 60
+                val option = MapRouteOption(
+                    index = 0,
+                    label = route.routeLabel,
+                    points = pts,
+                    encodedPolyline = route.encodedPolyline,
+                    distanceMeters = 0,
+                    durationSeconds = secs,
+                    staticDurationSeconds = secs
+                )
+                _routeState.value = RouteState.Success(
+                    points = pts,
+                    distanceMeters = 0,
+                    durationSeconds = secs,
+                    staticDurationSeconds = secs,
+                    alternativePolylines = emptyList(),
+                    options = listOf(option)
+                )
+                return@launch
+            }
+        }
+        if (hasMapsKey) {
+            val origin = resolveOrigin() ?: return@launch
+            val wp = if (route.waypointLat != null && route.waypointLng != null) {
+                LatLng(route.waypointLat, route.waypointLng)
+            } else null
+            _routeState.value = RouteState.Loading
+            _routeState.value = routeRepository.getRoute(origin, LatLng(destination.latitude, destination.longitude), waypoint = wp)
+        }
+    }
+
+    fun saveDestinationFromMap(name: String, latLng: LatLng) = viewModelScope.launch {
+        val cleanName = name.trim().ifBlank { "Destination" }
+        val entity = SavedDestinationEntity(
+            name = cleanName,
+            latitude = latLng.latitude,
+            longitude = latLng.longitude
+        )
+        val insertedId = app.services.destinationDao.upsert(entity)
+        val saved = entity.copy(id = insertedId)
+        _commuteCheckMessage.value = "Pinned \"$cleanName\" on map."
+        if (hasMapsKey) {
+            fetchRouteTo(saved)
+        }
+    }
+
+    fun addCustomRouteFromMap(
+        destination: SavedDestinationEntity,
+        waypoint: LatLng,
+        label: String
+    ) = viewModelScope.launch {
+        val cleanLabel = label.trim().ifBlank { "Custom Road" }
+        val origin = resolveOrigin()
+        val fetched = if (hasMapsKey && origin != null) {
+            _routeState.value = RouteState.Loading
+            routeRepository.getRoute(
+                origin = origin,
+                destination = LatLng(destination.latitude, destination.longitude),
+                waypoint = waypoint
+            )
+        } else null
+
+        val option = (fetched as? RouteState.Success)?.options?.firstOrNull()
+        val durationMins = ((option?.durationSeconds ?: 1500) / 60).coerceAtLeast(1)
+
+        CommuteRouteLearner.recordTripAndRank(
+            dao = savedRouteDao,
+            destinationName = destination.name,
+            routeLabel = cleanLabel,
+            destLat = destination.latitude,
+            destLng = destination.longitude,
+            durationMins = durationMins,
+            waypointLat = waypoint.latitude,
+            waypointLng = waypoint.longitude,
+            encodedPolyline = option?.encodedPolyline ?: ""
+        )
+
+        if (fetched is RouteState.Success) {
+            val renamed = fetched.options.mapIndexed { idx, opt ->
+                if (idx == 0) opt.copy(label = cleanLabel) else opt
+            }
+            _selectedOptionIndex.value = 0
+            _routeState.value = fetched.copy(options = renamed)
+            _commuteCheckMessage.value = "Mapped \"$cleanLabel\" ($durationMins min via pinned road). Tap 'Set as Standard' to make it Route 1."
+        } else {
+            _commuteCheckMessage.value = "Saved via-pin route \"$cleanLabel\" for ${destination.name}."
+        }
+    }
+
+    fun selectOptionAsStandardRoute(
+        destination: SavedDestinationEntity,
+        option: MapRouteOption,
+        customLabel: String? = null
+    ) = viewModelScope.launch {
+        val cleanLabel = customLabel?.trim()?.takeIf { it.isNotBlank() } ?: option.label
+        val durationMins = (option.durationSeconds / 60).coerceAtLeast(1)
+        val existingForDest = savedRouteDao.getAllOnce()
+            .filter { it.destinationName.equals(destination.name, ignoreCase = true) }
+
+        val match = existingForDest.firstOrNull {
+            (option.encodedPolyline.isNotBlank() && it.encodedPolyline == option.encodedPolyline) ||
+                it.routeLabel.equals(cleanLabel, ignoreCase = true)
+        }
+
+        val now = System.currentTimeMillis()
+        val primaryId = if (match != null) {
+            savedRouteDao.upsert(
+                match.copy(
+                    routeLabel = cleanLabel,
+                    encodedPolyline = option.encodedPolyline.ifBlank { match.encodedPolyline },
+                    avgDurationMins = durationMins,
+                    destLat = destination.latitude,
+                    destLng = destination.longitude,
+                    rankOrder = 1,
+                    lastUsedEpochMillis = now
+                )
+            )
+            match.id
+        } else {
+            savedRouteDao.upsert(
+                SavedRouteEntity(
+                    destinationName = destination.name,
+                    routeLabel = cleanLabel,
+                    encodedPolyline = option.encodedPolyline,
+                    destLat = destination.latitude,
+                    destLng = destination.longitude,
+                    usageCount = 1,
+                    avgDurationMins = durationMins,
+                    rankOrder = 1,
+                    lastUsedEpochMillis = now
+                )
+            )
+        }
+
+        var nextRank = 2
+        existingForDest
+            .filter { it.id != primaryId }
+            .sortedBy { it.rankOrder }
+            .forEach { other ->
+                savedRouteDao.upsert(other.copy(rankOrder = nextRank++))
+            }
+
+        _commuteCheckMessage.value = "\"$cleanLabel\" is now your Standard Route (Route 1) to ${destination.name}."
     }
 
     fun addManualRoute(
@@ -136,7 +312,7 @@ class RouteViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun evaluateCommuteNow(destination: SavedDestinationEntity) = viewModelScope.launch {
-        val origin = _currentLocation.value
+        val origin = resolveOrigin()
         if (origin == null) {
             _commuteCheckMessage.value = "Current location unavailable — enable GPS first."
             return@launch

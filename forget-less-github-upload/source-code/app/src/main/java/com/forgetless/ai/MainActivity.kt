@@ -1,11 +1,14 @@
 package com.forgetless.ai
 
 import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -50,9 +53,15 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
+    private var permissionGrantTick by mutableIntStateOf(0)
+
     private val requestPermissions = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { /* Results are re-checked by each screen via hasLocationPermission() etc. */ }
+    ) { results ->
+        if (results.values.any { it }) {
+            permissionGrantTick++
+        }
+    }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -62,12 +71,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Ask for notification permission up front (Android 13+) since reminders are the
-        // core feature; location/microphone are requested contextually inside their screens
-        // with an explanation shown first, per the privacy requirements.
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            requestPermissions.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
-        }
+        requestStartupPermissions()
 
         setContent {
             val settingsViewModel: SettingsViewModel = viewModel()
@@ -76,18 +80,40 @@ class MainActivity : ComponentActivity() {
             ForgetLessTheme(themePreference = theme, dynamicColor = false) {
                 val onboardingComplete by settingsViewModel.onboardingComplete.collectAsState()
                 if (onboardingComplete) {
-                    AppScaffold()
+                    AppScaffold(permissionGrantTick = permissionGrantTick)
                 } else {
                     OnboardingScreen(settingsViewModel)
                 }
             }
         }
     }
+
+    private fun requestStartupPermissions() {
+        val desired = buildList {
+            if (Build.VERSION.SDK_INT >= 33) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            add(Manifest.permission.ACCESS_FINE_LOCATION)
+            add(Manifest.permission.ACCESS_COARSE_LOCATION)
+            add(Manifest.permission.READ_CALENDAR)
+            add(Manifest.permission.WRITE_CALENDAR)
+            add(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= 29) {
+                add(Manifest.permission.ACTIVITY_RECOGNITION)
+            }
+        }
+        val missing = desired.filter { perm ->
+            ContextCompat.checkSelfPermission(this, perm) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            requestPermissions.launch(missing.toTypedArray())
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AppScaffold() {
+private fun AppScaffold(permissionGrantTick: Int) {
     val navController = rememberNavController()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -99,6 +125,15 @@ private fun AppScaffold() {
     val routeViewModel: RouteViewModel = viewModel()
     val focusViewModel: FocusViewModel = viewModel()
     val timetableViewModel: TimetableViewModel = viewModel()
+
+    LaunchedEffect(permissionGrantTick) {
+        if (permissionGrantTick > 0) {
+            habitsViewModel.refreshLocationAndWeather()
+            habitsViewModel.refreshCalendarEvents()
+            habitsViewModel.refreshGeofences()
+            routeViewModel.loadCurrentLocation()
+        }
+    }
     val focusState by focusViewModel.uiState.collectAsState()
     val isDistractionFree = currentRoute == Screen.Focus.route &&
         focusState.distractionFree &&

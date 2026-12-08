@@ -34,6 +34,8 @@ interface RouteApi {
         @retrofit2.http.Header("X-Goog-Api-Key") apiKey: String,
         @retrofit2.http.Header("X-Goog-FieldMask")
         fieldMask: String = "routes.duration,routes.staticDuration,routes.distanceMeters,routes.polyline.encodedPolyline",
+        @retrofit2.http.Header("X-Android-Package") androidPackage: String? = null,
+        @retrofit2.http.Header("X-Android-Cert") androidCert: String? = null,
         @Body request: ComputeRoutesRequest
     ): Response<ComputeRoutesResponse>
 }

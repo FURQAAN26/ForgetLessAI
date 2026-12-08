@@ -2,6 +2,8 @@ package com.forgetless.ai
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
+import java.security.MessageDigest
 import com.forgetless.ai.data.local.ForgetLessDatabase
 import com.forgetless.ai.data.remote.calendar.GoogleCalendarSyncService
 import com.forgetless.ai.data.remote.firebase.FirestoreSyncService
@@ -80,7 +82,29 @@ class ServiceLocator(context: Context) {
         }
     }
 
-    val routeRepository by lazy { RouteRepository(mapsApiKey) }
+    val appPackageName: String get() = appContext.packageName
+
+    val appSigningCertSha1: String? by lazy {
+        try {
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
+            }
+            val pkgInfo = appContext.packageManager.getPackageInfo(appContext.packageName, flags)
+            val sig = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                pkgInfo.signingInfo?.apkContentsSigners?.firstOrNull()
+            } else {
+                @Suppress("DEPRECATION") pkgInfo.signatures?.firstOrNull()
+            } ?: return@lazy null
+            val digest = MessageDigest.getInstance("SHA-1").digest(sig.toByteArray())
+            digest.joinToString("") { "%02X".format(it) }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    val routeRepository by lazy { RouteRepository(mapsApiKey, appPackageName, appSigningCertSha1) }
 
     companion object {
         @Volatile private var INSTANCE: ServiceLocator? = null
