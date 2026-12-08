@@ -23,11 +23,12 @@ import com.forgetless.ai.ui.theme.RiskVeryHigh
 @Composable
 fun RiskScreen(viewModel: HabitsViewModel) {
     val risks by viewModel.riskResults.collectAsState()
+    val predictions by viewModel.behavioralPredictions.collectAsState()
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         SectionHeader(
             title = "AI Forgetting Risk",
-            subtitle = "Explainable estimates derived from your own history"
+            subtitle = "Explainable estimates + behavioral pattern predictor"
         )
         Spacer(Modifier.height(14.dp))
 
@@ -41,14 +42,19 @@ fun RiskScreen(viewModel: HabitsViewModel) {
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(risks, key = { it.habitId }) { risk -> RiskCard(risk) }
+                items(risks, key = { it.habitId }) { risk ->
+                    RiskCard(risk, predictions[risk.habitId])
+                }
             }
         }
     }
 }
 
 @Composable
-private fun RiskCard(risk: RiskResult) {
+private fun RiskCard(
+    risk: RiskResult,
+    prediction: com.forgetless.ai.domain.risk.PredictorOutput?
+) {
     val color = when (risk.category) {
         RiskCategory.LOW -> RiskLow
         RiskCategory.MODERATE -> RiskModerate
@@ -87,6 +93,14 @@ private fun RiskCard(risk: RiskResult) {
                         "Suggestion: ${risk.suggestedAction}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+                if (prediction?.shouldEscalate == true && prediction.escalationWarning != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Escalated (${"%.2f".format(prediction.forgettingRiskScore)}): ${prediction.escalationWarning}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = RiskVeryHigh
                     )
                 }
                 if (risk.isLowConfidence) {

@@ -35,6 +35,9 @@ class SettingsRepository(private val context: Context) {
         val PROFILE_ROLE = stringPreferencesKey("profile_role")
         val PROFILE_WAKE = stringPreferencesKey("profile_wake")
         val PROFILE_SLEEP = stringPreferencesKey("profile_sleep")
+        val GOOGLE_CALENDAR_TOKEN = stringPreferencesKey("google_calendar_token")
+        val LAST_CALENDAR_SYNC = stringPreferencesKey("last_calendar_sync")
+        val DEPARTURE_TIME_MINUTES = stringPreferencesKey("departure_time_minutes")
     }
 
     val themePreference: Flow<ThemePreference> = context.dataStore.data.map { prefs ->
@@ -91,5 +94,24 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setOnboardingComplete(value: Boolean) {
         context.dataStore.edit { it[Keys.ONBOARDING_COMPLETE] = value }
+    }
+
+    val googleCalendarToken: Flow<String?> = context.dataStore.data.map { it[Keys.GOOGLE_CALENDAR_TOKEN] }
+    val lastCalendarSyncMillis: Flow<Long> = context.dataStore.data.map { it[Keys.LAST_CALENDAR_SYNC]?.toLongOrNull() ?: 0L }
+    val departureTimeMinutes: Flow<Int> = context.dataStore.data.map { it[Keys.DEPARTURE_TIME_MINUTES]?.toIntOrNull() ?: (8 * 60 + 30) }
+
+    suspend fun setGoogleCalendarToken(token: String?) {
+        context.dataStore.edit { prefs ->
+            if (token.isNullOrBlank()) prefs.remove(Keys.GOOGLE_CALENDAR_TOKEN)
+            else prefs[Keys.GOOGLE_CALENDAR_TOKEN] = token
+        }
+    }
+
+    suspend fun setLastCalendarSyncMillis(epochMillis: Long) {
+        context.dataStore.edit { it[Keys.LAST_CALENDAR_SYNC] = epochMillis.toString() }
+    }
+
+    suspend fun setDepartureTimeMinutes(minutes: Int) {
+        context.dataStore.edit { it[Keys.DEPARTURE_TIME_MINUTES] = minutes.coerceIn(0, 1439).toString() }
     }
 }

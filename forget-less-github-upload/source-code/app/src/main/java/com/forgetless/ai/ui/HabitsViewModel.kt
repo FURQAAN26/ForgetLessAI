@@ -20,6 +20,8 @@ import com.forgetless.ai.domain.location.GeofenceHelper
 import com.forgetless.ai.domain.location.LocationResult
 import com.forgetless.ai.domain.location.LocationTracker
 import com.forgetless.ai.domain.notification.ReminderScheduler
+import com.forgetless.ai.domain.risk.PredictorInput
+import com.forgetless.ai.domain.risk.PredictorOutput
 import com.forgetless.ai.domain.risk.RiskResult
 import com.forgetless.ai.domain.voice.ParsedVoiceTask
 import com.forgetless.ai.domain.voice.VoiceCommand
@@ -112,6 +114,12 @@ class HabitsViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _riskResults = MutableStateFlow<List<RiskResult>>(emptyList())
     val riskResults: StateFlow<List<RiskResult>> = _riskResults
+
+    private val _behavioralPredictions = MutableStateFlow<Map<Long, PredictorOutput>>(emptyMap())
+    val behavioralPredictions: StateFlow<Map<Long, PredictorOutput>> = _behavioralPredictions
+
+    private val forgettingPredictor = app.services.forgettingPredictor
+    private val forgettingLogDao = app.services.forgettingLogDao
 
     val geofenceRemindersEnabled: StateFlow<Boolean> =
         settingsRepository.locationFeaturesEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
@@ -315,7 +323,18 @@ class HabitsViewModel(application: Application) : AndroidViewModel(application) 
         }
         val saved = habit.copy(id = id)
         if (!saved.isCompleted) {
-            reminderScheduler.scheduleNextReminder(saved)
+            val logs = forgettingLogDao.getLogsForItem(saved.name)
+            val pred = forgettingPredictor.predict(
+                PredictorInput(
+                    itemName = saved.name,
+                    category = saved.category,
+                    targetDayOfWeek = LocalDate.now().dayOfWeek.value,
+                    reminderMinutes = saved.reminderTimeMinutes,
+                    weatherCondition = null,
+                    logs = logs
+                )
+            )
+            reminderScheduler.scheduleNextReminder(saved, leadTimeMinutes = pred.leadTimeMinutes)
         }
     }
 
@@ -382,16 +401,32 @@ class HabitsViewModel(application: Application) : AndroidViewModel(application) 
     private fun recomputeRisk() = viewModelScope.launch {
         val habits = activeHabits.value.filter { !it.isCompleted }
         val weather = (_weatherState.value as? WeatherState.Success)?.snapshot
+        val recentLogs = forgettingLogDao.getRecentOnce()
         val completedFocusByHabit = focusSessions.value
             .filter { it.wasCompleted && it.habitId != null }
             .groupingBy { it.habitId!! }
             .eachCount()
         val today = Calendar.getInstance()
+        val todayDow = LocalDate.now().dayOfWeek.value
+        val weatherLabel = weather?.let { if (it.isRainLikely) "Rain" else "Clear" }
         val nowMillis = System.currentTimeMillis()
+        val predictions = mutableMapOf<Long, PredictorOutput>()
+
         val results = habits.map { habit ->
             val recent = repo.recentEvents(habit.id, 20)
             val todayMask = 1 shl ((today.get(Calendar.DAY_OF_WEEK) + 5) % 7)
             val isMatchingDay = (habit.scheduledDaysMask and todayMask) != 0
+            val pred = forgettingPredictor.predict(
+                PredictorInput(
+                    itemName = habit.name,
+                    category = habit.category,
+                    targetDayOfWeek = todayDow,
+                    reminderMinutes = habit.reminderTimeMinutes,
+                    weatherCondition = weatherLabel,
+                    logs = recentLogs
+                )
+            )
+            predictions[habit.id] = pred
             riskEngine.evaluate(
                 habit = habit,
                 recentEvents = recent,
@@ -402,6 +437,7 @@ class HabitsViewModel(application: Application) : AndroidViewModel(application) 
                 focusSessionsForHabit = completedFocusByHabit[habit.id] ?: 0
             )
         }.sortedByDescending { it.priorityScore }
+        _behavioralPredictions.value = predictions
         _riskResults.value = results
     }
 

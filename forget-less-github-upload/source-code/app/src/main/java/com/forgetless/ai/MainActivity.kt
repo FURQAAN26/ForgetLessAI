@@ -41,8 +41,10 @@ import com.forgetless.ai.ui.screens.more.MoreScreen
 import com.forgetless.ai.ui.screens.risk.RiskScreen
 import com.forgetless.ai.ui.screens.route.RouteScreen
 import com.forgetless.ai.ui.RouteViewModel
+import com.forgetless.ai.ui.TimetableViewModel
 import com.forgetless.ai.ui.screens.settings.SettingsScreen
 import com.forgetless.ai.ui.screens.stats.StatsScreen
+import com.forgetless.ai.ui.screens.timetable.TimetableScreen
 import com.forgetless.ai.ui.theme.ForgetLessTheme
 import kotlinx.coroutines.launch
 
@@ -96,6 +98,7 @@ private fun AppScaffold() {
     val settingsViewModel: SettingsViewModel = viewModel()
     val routeViewModel: RouteViewModel = viewModel()
     val focusViewModel: FocusViewModel = viewModel()
+    val timetableViewModel: TimetableViewModel = viewModel()
     val focusState by focusViewModel.uiState.collectAsState()
     val isDistractionFree = currentRoute == Screen.Focus.route &&
         focusState.distractionFree &&
@@ -158,6 +161,7 @@ private fun AppScaffold() {
                     ) {
                         val moreRoutes = setOf(
                             Screen.More.route,
+                            Screen.Timetable.route,
                             Screen.Checklist.route,
                             Screen.Stats.route,
                             Screen.LocationWeather.route,
@@ -192,6 +196,7 @@ private fun AppScaffold() {
                 composable(Screen.Home.route) { HomeScreen(habitsViewModel, settingsViewModel) }
                 composable(Screen.Habits.route) { HabitsScreen(habitsViewModel) }
                 composable(Screen.Focus.route) { FocusScreen(focusViewModel) }
+                composable(Screen.Timetable.route) { TimetableScreen(timetableViewModel) }
                 composable(Screen.Checklist.route) { ChecklistScreen(habitsViewModel) }
                 composable(Screen.Risk.route) { RiskScreen(habitsViewModel) }
                 composable(Screen.Stats.route) { StatsScreen(habitsViewModel) }

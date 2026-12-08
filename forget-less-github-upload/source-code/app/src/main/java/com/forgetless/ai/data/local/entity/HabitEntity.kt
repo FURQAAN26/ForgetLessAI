@@ -34,5 +34,6 @@ data class HabitEntity(
     val customSoundUri: String? = null,
     val isCompleted: Boolean = false,
     val syncUuid: String = "",
-    val updatedAtEpochMillis: Long = 0L
+    val updatedAtEpochMillis: Long = 0L,
+    val externalEventId: String? = null
 )

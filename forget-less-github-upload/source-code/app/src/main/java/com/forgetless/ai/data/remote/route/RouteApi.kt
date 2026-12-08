@@ -12,25 +12,28 @@ data class LocationBody(val latLng: LatLngBody)
 data class ComputeRoutesRequest(
     val origin: WaypointBody,
     val destination: WaypointBody,
-    val travelMode: String = "DRIVE" // DRIVE, WALK, BICYCLE, TWO_WHEELER, TRANSIT
+    val intermediates: List<WaypointBody>? = null,
+    val travelMode: String = "DRIVE",
+    val routingPreference: String = "TRAFFIC_AWARE_OPTIMAL",
+    val computeAlternativeRoutes: Boolean = true
 )
 
 data class RoutePolyline(val encodedPolyline: String?)
 data class RouteResult(
     val distanceMeters: Int?,
-    val duration: String?, // e.g. "1234s"
+    val duration: String?,       // live traffic duration e.g. "1234s"
+    val staticDuration: String?, // normal no-traffic duration e.g. "900s"
     val polyline: RoutePolyline?
 )
 data class ComputeRoutesResponse(val routes: List<RouteResult>?)
 
 interface RouteApi {
-    // Field mask header is required by the Routes API — it only returns fields you ask for,
-    // which keeps responses small and billing minimal.
     @Headers("Content-Type: application/json")
     @POST("directions/v2:computeRoutes")
     suspend fun computeRoutes(
         @retrofit2.http.Header("X-Goog-Api-Key") apiKey: String,
-        @retrofit2.http.Header("X-Goog-FieldMask") fieldMask: String = "routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline",
+        @retrofit2.http.Header("X-Goog-FieldMask")
+        fieldMask: String = "routes.duration,routes.staticDuration,routes.distanceMeters,routes.polyline.encodedPolyline",
         @Body request: ComputeRoutesRequest
     ): Response<ComputeRoutesResponse>
 }

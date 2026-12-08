@@ -39,6 +39,7 @@ private class FakeHabitDao3 : HabitDao {
     override fun observeAllHabits(): Flow<List<HabitEntity>> = MutableStateFlow(map.values.toList())
     override suspend fun getById(id: Long): HabitEntity? = map[id]
     override suspend fun getByDestination(destination: String) = map.values.filter { it.destination == destination }
+    override suspend fun getByExternalEventId(externalEventId: String) = map.values.firstOrNull { it.externalEventId == externalEventId }
     override suspend fun upsert(habit: HabitEntity): Long {
         val id = if (habit.id == 0L) nextId++ else habit.id
         map[id] = habit.copy(id = id)

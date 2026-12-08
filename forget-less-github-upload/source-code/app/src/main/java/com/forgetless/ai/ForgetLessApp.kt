@@ -19,6 +19,11 @@ class ForgetLessApp : Application() {
         if (services.syncService.isSignedIn) {
             services.syncService.startListeningForRemoteChanges()
         }
+
+        // Schedule periodic Google Calendar sync (runs only when network & OAuth token are present).
+        com.forgetless.ai.worker.GoogleCalendarSyncWorker.schedulePeriodic(this)
+        com.forgetless.ai.worker.CommuteMonitorWorker.scheduleNextDailyCheck(this, 8 * 60 + 30)
+        com.forgetless.ai.worker.TimetableChecklistWorker.scheduleDailySummaries(this)
     }
 
     private fun createNotificationChannels() {

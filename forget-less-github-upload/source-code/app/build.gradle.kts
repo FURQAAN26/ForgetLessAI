@@ -62,6 +62,10 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "/META-INF/DEPENDENCIES"
+            excludes += "/META-INF/INDEX.LIST"
+            excludes += "/META-INF/LICENSE*"
+            excludes += "/META-INF/NOTICE*"
         }
     }
 }
@@ -107,13 +111,20 @@ dependencies {
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
 
-    // Firebase (opt-in cross-device sync)
+    // Firebase (opt-in cross-device sync) + Credential Manager + Google Calendar API
     implementation(platform("com.google.firebase:firebase-bom:33.4.0"))
     implementation("com.google.firebase:firebase-auth-ktx")
     implementation("com.google.firebase:firebase-firestore-ktx")
     implementation("com.google.android.gms:play-services-auth:21.2.0")
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("com.google.apis:google-api-services-calendar:v3-rev20240705-2.0.0")
     // Optional Facebook login; configure Facebook App ID before enabling production sign-in.
     implementation("com.facebook.android:facebook-login:17.0.2")
+
+    // On-device OCR for Timetable image/PDF parsing
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 
     // DataStore for lightweight settings (theme, toggles)
     implementation("androidx.datastore:datastore-preferences:1.1.1")

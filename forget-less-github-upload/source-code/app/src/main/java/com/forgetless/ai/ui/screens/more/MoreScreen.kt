@@ -33,6 +33,14 @@ fun MoreScreen(onNavigate: (Screen) -> Unit) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 HubTileCard(
+                    title = "Timetable & Gear",
+                    subtitle = "OCR upload & carry list",
+                    icon = Icons.Filled.School,
+                    accent = MaterialTheme.colorScheme.secondary,
+                    onClick = { onNavigate(Screen.Timetable) },
+                    modifier = Modifier.weight(1f)
+                )
+                HubTileCard(
                     title = "Checklist",
                     subtitle = "Destination packing lists",
                     icon = Icons.Filled.CheckCircle,
@@ -40,6 +48,11 @@ fun MoreScreen(onNavigate: (Screen) -> Unit) {
                     onClick = { onNavigate(Screen.Checklist) },
                     modifier = Modifier.weight(1f)
                 )
+            }
+        }
+
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 HubTileCard(
                     title = "Statistics",
                     subtitle = "Memory & focus trends",
@@ -48,11 +61,6 @@ fun MoreScreen(onNavigate: (Screen) -> Unit) {
                     onClick = { onNavigate(Screen.Stats) },
                     modifier = Modifier.weight(1f)
                 )
-            }
-        }
-
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 HubTileCard(
                     title = "Weather & GPS",
                     subtitle = "Forecast & geofences",
@@ -61,19 +69,19 @@ fun MoreScreen(onNavigate: (Screen) -> Unit) {
                     onClick = { onNavigate(Screen.LocationWeather) },
                     modifier = Modifier.weight(1f)
                 )
-                HubTileCard(
-                    title = "Route Map",
-                    subtitle = "Directions to saved spots",
-                    icon = Icons.Filled.Directions,
-                    accent = Indigo40,
-                    onClick = { onNavigate(Screen.Route) },
-                    modifier = Modifier.weight(1f)
-                )
             }
         }
 
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                HubTileCard(
+                    title = "Route Map",
+                    subtitle = "Stacked routes & traffic",
+                    icon = Icons.Filled.Directions,
+                    accent = Indigo40,
+                    onClick = { onNavigate(Screen.Route) },
+                    modifier = Modifier.weight(1f)
+                )
                 HubTileCard(
                     title = "Memory League",
                     subtitle = "XP, levels & rank tiers",
@@ -82,6 +90,11 @@ fun MoreScreen(onNavigate: (Screen) -> Unit) {
                     onClick = { onNavigate(Screen.Leaderboard) },
                     modifier = Modifier.weight(1f)
                 )
+            }
+        }
+
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 HubTileCard(
                     title = "Settings",
                     subtitle = "Theme, voice, sync & export",
@@ -90,6 +103,7 @@ fun MoreScreen(onNavigate: (Screen) -> Unit) {
                     onClick = { onNavigate(Screen.Settings) },
                     modifier = Modifier.weight(1f)
                 )
+                Spacer(Modifier.weight(1f))
             }
         }
     }

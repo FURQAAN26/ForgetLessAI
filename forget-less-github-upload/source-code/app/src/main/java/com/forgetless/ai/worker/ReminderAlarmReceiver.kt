@@ -62,9 +62,25 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
 
                 repo.recordReminderSent(habitId)
 
+                val logs = app.services.forgettingLogDao.getLogsForItem(habit.name)
+                val prediction = app.services.forgettingPredictor.predict(
+                    com.forgetless.ai.domain.risk.PredictorInput(
+                        itemName = habit.name,
+                        category = habit.category,
+                        targetDayOfWeek = java.time.LocalDate.now().dayOfWeek.value,
+                        reminderMinutes = habit.reminderTimeMinutes,
+                        weatherCondition = app.services.weatherRepository.cachedOrNull()?.let {
+                            if (it.isRainLikely) "Rain" else "Clear"
+                        },
+                        logs = logs
+                    )
+                )
+                val effectiveImportance = if (prediction.shouldEscalate) "HIGH" else importance
+                val customBody = prediction.escalationWarning
+
                 withContext(Dispatchers.Main) {
                     playReminderSound(context, soundUriExtra)
-                    postReminderNotification(context, habitId, habitName, importance)
+                    postReminderNotification(context, habitId, habitName, effectiveImportance, customBody)
                 }
 
                 val voiceEnabled = app.services.settingsRepository.voiceEnabled.first()
@@ -89,7 +105,8 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 if (!habit.isOneOff && !habit.isCompleted) {
                     ReminderScheduler(context).scheduleNextReminder(
                         habit,
-                        after = java.time.LocalDateTime.now().plusMinutes(1)
+                        after = java.time.LocalDateTime.now().plusMinutes(1),
+                        leadTimeMinutes = prediction.leadTimeMinutes
                     )
                 }
             } finally {
@@ -121,7 +138,13 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun postReminderNotification(context: Context, habitId: Long, habitName: String, importance: String) {
+    private fun postReminderNotification(
+        context: Context,
+        habitId: Long,
+        habitName: String,
+        importance: String,
+        customBody: String? = null
+    ) {
         val channel = if (importance == "CRITICAL" || importance == "HIGH")
             ForgetLessApp.CHANNEL_CRITICAL else ForgetLessApp.CHANNEL_STANDARD
 
@@ -139,10 +162,12 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             actionPendingIntent(context, habitId, "ACTION_SNOOZE")
         )
 
+        val bodyText = customBody ?: "Check this off or snooze if you're not ready yet."
         val notification = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Don't forget: $habitName")
-            .setContentText("Check this off or snooze if you're not ready yet.")
+            .setContentText(bodyText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setFullScreenIntent(

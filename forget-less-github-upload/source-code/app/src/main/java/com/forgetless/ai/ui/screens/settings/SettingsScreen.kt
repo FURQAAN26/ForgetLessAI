@@ -3,6 +3,7 @@ package com.forgetless.ai.ui.screens.settings
 import android.app.Activity
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +20,9 @@ import com.forgetless.ai.ui.SettingsViewModel
 import com.forgetless.ai.ui.components.FuturisticCard
 import com.forgetless.ai.ui.components.SectionHeader
 import com.forgetless.ai.ui.theme.ThemePreference
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel) {
@@ -27,6 +31,10 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
     val voiceStyle by viewModel.voiceStyle.collectAsState()
     val syncEnabled by viewModel.syncEnabled.collectAsState()
     val authState by viewModel.authState.collectAsState()
+    val hasCalendarToken by viewModel.hasGoogleCalendarToken.collectAsState()
+    val lastCalSync by viewModel.lastCalendarSyncMillis.collectAsState()
+    val calendarStatus by viewModel.calendarSyncStatus.collectAsState()
+    val calendarConsentIntent by viewModel.calendarConsentIntent.collectAsState()
     val exportIntent by viewModel.exportEvent.collectAsState()
     val profile by viewModel.userProfile.collectAsState()
     val context = LocalContext.current
@@ -39,11 +47,19 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         onDispose { voiceAssistant.shutdown() }
     }
 
-    val signInLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
+    val calendarConsentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            viewModel.handleSignInResult(result.data)
+        val activity = context as? Activity
+        if (result.resultCode == Activity.RESULT_OK && activity != null) {
+            viewModel.handleCalendarConsentResult(activity, result.data)
+        }
+    }
+
+    LaunchedEffect(calendarConsentIntent) {
+        calendarConsentIntent?.let { pending ->
+            calendarConsentLauncher.launch(IntentSenderRequest.Builder(pending).build())
+            viewModel.clearCalendarConsentIntent()
         }
     }
 
@@ -115,11 +131,33 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
 
             if (authState.isSignedIn) {
                 SwitchRow("Sync habits across your devices", syncEnabled) { viewModel.setSyncEnabled(it) }
+                Spacer(Modifier.height(6.dp))
+                if (hasCalendarToken) {
+                    val lastText = if (lastCalSync > 0L) {
+                        SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(Date(lastCalSync))
+                    } else "Never"
+                    Text("Google Calendar connected • Last sync: $lastText", style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(6.dp))
+                    FilledTonalButton(onClick = { viewModel.syncGoogleCalendarNow() }) {
+                        Text("Sync Google Calendar Now")
+                    }
+                } else {
+                    OutlinedButton(onClick = {
+                        (context as? Activity)?.let { viewModel.requestGoogleCalendarAccess(it) }
+                    }) { Text("Connect Google Calendar Sync") }
+                }
+                calendarStatus?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                }
+                Spacer(Modifier.height(6.dp))
                 TextButton(onClick = { viewModel.signOut() }) { Text("Sign out") }
             } else {
                 Button(onClick = {
-                    val intent = viewModel.buildSignInIntent()
-                    if (intent != null) signInLauncher.launch(intent)
+                    val activity = context as? Activity
+                    if (activity != null) {
+                        viewModel.signInWithGoogle(activity)
+                    }
                 }) { Text("Continue with Google") }
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(onClick = {
@@ -139,8 +177,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                 }) { Text("Continue with Facebook") }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "If nothing happens when you tap this, Firebase hasn't been set up yet — " +
-                        "add google-services.json per README Step 4.",
+                    "Requires google-services.json + Google/Calendar OAuth configured in Google Cloud Console (see README).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

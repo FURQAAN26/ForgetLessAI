@@ -232,3 +232,26 @@ This version adds first-run onboarding/profile persistence, weekday-based habit 
 
 ### Important
 The project is configured for Java 17 / Android Studio's bundled JDK 17. Do not switch Gradle to JDK 25 for this project.
+
+---
+
+## Stage 3 Production Upgrades — Cloud Console & SHA-1 Setup
+
+To activate the Google OAuth 2.0, Calendar Sync, and Multi-Route Traffic features on your device:
+
+1. **Get your Android SHA-1 fingerprint:**
+   - Open Android Studio → **Gradle panel → app → Tasks → android → signingReport** (or run `.\gradlew.bat :app:signingReport` in `source-code/`).
+   - Copy the **SHA1** under `Variant: debug` (and later your Play/upload keystore SHA-1 for release builds).
+2. **Firebase Console (`google-services.json`):**
+   - Go to Firebase Console → **Project Settings → Your Android app (`com.forgetless.ai`) → Add fingerprint** → paste your SHA-1.
+   - Re-download `google-services.json` into `source-code/app/google-services.json` (this auto-generates `default_web_client_id` required by Credential Manager).
+   - Enable **Google** under **Build → Authentication → Sign-in method**.
+3. **Google Cloud Console APIs & OAuth Consent Screen:**
+   - Select the same Google Cloud project linked to Firebase.
+   - **APIs & Services → Library** → Enable:
+     - **Google Calendar API** (for OAuth `calendar.readonly` background sync)
+     - **Maps SDK for Android**
+     - **Routes API** (for `TRAFFIC_AWARE_OPTIMAL` multi-route comparison)
+   - **APIs & Services → OAuth consent screen** → Add `https://www.googleapis.com/auth/calendar.readonly` to scopes and add your Google email under **Test users** while the app is in Testing status.
+   - Add `MAPS_API_KEY=your_key_here` to `source-code/local.properties`.
+

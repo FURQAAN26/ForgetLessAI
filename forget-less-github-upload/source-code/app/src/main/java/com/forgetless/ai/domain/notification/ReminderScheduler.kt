@@ -21,9 +21,12 @@ class ReminderScheduler(private val context: Context) {
     fun scheduleNextReminder(
         habit: HabitEntity,
         skipToday: Boolean = false,
-        after: LocalDateTime = LocalDateTime.now()
+        after: LocalDateTime = LocalDateTime.now(),
+        leadTimeMinutes: Int = 0
     ) {
         val selected = computeNextTrigger(habit, skipToday, after) ?: return
+        val effectiveTime = selected.minusMinutes(leadTimeMinutes.coerceAtLeast(0).toLong())
+        val finalTrigger = if (effectiveTime.isAfter(after)) effectiveTime else selected
         val slots = listOfNotNull(habit.reminderTimeMinutes, habit.reminderTime2Minutes).sorted()
         val selectedMinutes = selected.toLocalTime().hour * 60 + selected.toLocalTime().minute
         val slot = slots.indexOf(selectedMinutes).coerceAtLeast(0)
@@ -31,7 +34,7 @@ class ReminderScheduler(private val context: Context) {
             habitId = habit.id,
             habitName = habit.name,
             importance = habit.importance,
-            triggerAtEpochMillis = selected.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            triggerAtEpochMillis = finalTrigger.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
             slot = slot,
             soundUri = habit.customSoundUri
         )

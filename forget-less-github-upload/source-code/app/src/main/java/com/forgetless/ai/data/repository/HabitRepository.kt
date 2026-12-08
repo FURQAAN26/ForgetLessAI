@@ -1,15 +1,18 @@
 package com.forgetless.ai.data.repository
 
+import com.forgetless.ai.data.local.dao.ForgettingLogDao
 import com.forgetless.ai.data.local.dao.HabitDao
 import com.forgetless.ai.data.local.dao.HabitEventDao
 import com.forgetless.ai.data.local.dao.SubtaskDao
 import com.forgetless.ai.data.local.entity.EventType
+import com.forgetless.ai.data.local.entity.ForgettingLogEntity
 import com.forgetless.ai.data.local.entity.HabitEntity
 import com.forgetless.ai.data.local.entity.HabitEventEntity
 import com.forgetless.ai.data.local.entity.SubtaskEntity
 import com.forgetless.ai.data.remote.firebase.SyncService
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -21,7 +24,8 @@ class HabitRepository(
     private val habitDao: HabitDao,
     private val habitEventDao: HabitEventDao,
     private val syncService: SyncService,
-    private val subtaskDao: SubtaskDao? = null
+    private val subtaskDao: SubtaskDao? = null,
+    private val forgettingLogDao: ForgettingLogDao? = null
 ) {
     fun observeActiveHabits(): Flow<List<HabitEntity>> = habitDao.observeActiveHabits()
     fun observeAllHabits(): Flow<List<HabitEntity>> = habitDao.observeAllHabits()
@@ -108,6 +112,7 @@ class HabitRepository(
         habitEventDao.insert(
             HabitEventEntity(habitId = habit.id, type = EventType.REMEMBERED, timestampEpochMillis = now, weatherContext = weatherContext)
         )
+        logBehavioralOutcome(habit, wasMissed = false, snoozedCount = todaySnoozeCount(habit.id), weather = weatherContext, now = now)
         syncService.pushEvent(habit.id, EventType.REMEMBERED, now)
         return true
     }
@@ -127,6 +132,7 @@ class HabitRepository(
         habitEventDao.insert(
             HabitEventEntity(habitId = habit.id, type = EventType.FORGOTTEN, timestampEpochMillis = now, weatherContext = weatherContext)
         )
+        logBehavioralOutcome(habit, wasMissed = true, snoozedCount = todaySnoozeCount(habit.id), weather = weatherContext, now = now)
         syncService.pushEvent(habit.id, EventType.FORGOTTEN, now)
         return true
     }
@@ -144,9 +150,43 @@ class HabitRepository(
     }
 
     suspend fun recordSnoozed(habitId: Long) {
+        val now = System.currentTimeMillis()
         habitEventDao.insert(
-            HabitEventEntity(habitId = habitId, type = EventType.SNOOZED, timestampEpochMillis = System.currentTimeMillis())
+            HabitEventEntity(habitId = habitId, type = EventType.SNOOZED, timestampEpochMillis = now)
         )
+        habitDao.getById(habitId)?.let { habit ->
+            logBehavioralOutcome(habit, wasMissed = false, snoozedCount = 1, weather = null, now = now)
+        }
+    }
+
+    private suspend fun logBehavioralOutcome(
+        habit: HabitEntity,
+        wasMissed: Boolean,
+        snoozedCount: Int,
+        weather: String?,
+        now: Long
+    ) {
+        forgettingLogDao?.insert(
+            ForgettingLogEntity(
+                itemName = habit.name,
+                category = habit.category,
+                dayOfWeek = LocalDate.now().dayOfWeek.value,
+                weatherCondition = weather ?: "Clear",
+                wasSnoozedCount = snoozedCount,
+                wasMissed = wasMissed,
+                timestamp = now
+            )
+        )
+    }
+
+    private suspend fun todaySnoozeCount(habitId: Long): Int {
+        val start = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        return habitEventDao.eventsSince(start).count { it.habitId == habitId && it.type == EventType.SNOOZED }
     }
 
     suspend fun recentEvents(habitId: Long, limit: Int = 20) = habitEventDao.recentEventsForHabit(habitId, limit)

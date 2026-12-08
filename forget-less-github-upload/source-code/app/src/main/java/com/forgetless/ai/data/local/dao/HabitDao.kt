@@ -21,6 +21,9 @@ interface HabitDao {
     @Query("SELECT * FROM habits WHERE destination = :destination AND isActive = 1")
     suspend fun getByDestination(destination: String): List<HabitEntity>
 
+    @Query("SELECT * FROM habits WHERE externalEventId = :externalEventId LIMIT 1")
+    suspend fun getByExternalEventId(externalEventId: String): HabitEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(habit: HabitEntity): Long
 
