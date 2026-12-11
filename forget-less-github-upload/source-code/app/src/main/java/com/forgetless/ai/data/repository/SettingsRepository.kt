@@ -38,6 +38,14 @@ class SettingsRepository(private val context: Context) {
         val GOOGLE_CALENDAR_TOKEN = stringPreferencesKey("google_calendar_token")
         val LAST_CALENDAR_SYNC = stringPreferencesKey("last_calendar_sync")
         val DEPARTURE_TIME_MINUTES = stringPreferencesKey("departure_time_minutes")
+        val POMODORO_AUTO_BREAK = booleanPreferencesKey("pomodoro_auto_break")
+        val POMODORO_AUTO_NEXT = booleanPreferencesKey("pomodoro_auto_next")
+        val POMODORO_STRICT_MODE = booleanPreferencesKey("pomodoro_strict_mode")
+        val POMODORO_LONG_BREAK_MINS = stringPreferencesKey("pomodoro_long_break_mins")
+        val POMODORO_LONG_BREAK_INTERVAL = stringPreferencesKey("pomodoro_long_break_interval")
+        val POMODORO_WHITE_NOISE = stringPreferencesKey("pomodoro_white_noise")
+        val POMODORO_DAILY_GOAL_MINS = stringPreferencesKey("pomodoro_daily_goal_mins")
+        val POMODORO_ESTIMATES = stringPreferencesKey("pomodoro_estimates")
     }
 
     val themePreference: Flow<ThemePreference> = context.dataStore.data.map { prefs ->
@@ -113,5 +121,70 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setDepartureTimeMinutes(minutes: Int) {
         context.dataStore.edit { it[Keys.DEPARTURE_TIME_MINUTES] = minutes.coerceIn(0, 1439).toString() }
+    }
+
+    val pomodoroAutoBreak: Flow<Boolean> = context.dataStore.data.map { it[Keys.POMODORO_AUTO_BREAK] ?: false }
+    val pomodoroAutoNext: Flow<Boolean> = context.dataStore.data.map { it[Keys.POMODORO_AUTO_NEXT] ?: false }
+    val pomodoroStrictMode: Flow<Boolean> = context.dataStore.data.map { it[Keys.POMODORO_STRICT_MODE] ?: false }
+    val pomodoroLongBreakMinutes: Flow<Int> = context.dataStore.data.map {
+        it[Keys.POMODORO_LONG_BREAK_MINS]?.toIntOrNull()?.coerceIn(5, 60) ?: 15
+    }
+    val pomodoroLongBreakInterval: Flow<Int> = context.dataStore.data.map {
+        it[Keys.POMODORO_LONG_BREAK_INTERVAL]?.toIntOrNull()?.coerceIn(2, 8) ?: 4
+    }
+    val pomodoroWhiteNoise: Flow<String> = context.dataStore.data.map { it[Keys.POMODORO_WHITE_NOISE] ?: "OFF" }
+    val pomodoroDailyGoalMinutes: Flow<Int> = context.dataStore.data.map {
+        it[Keys.POMODORO_DAILY_GOAL_MINS]?.toIntOrNull()?.coerceIn(15, 600) ?: 120
+    }
+    val pomodoroEstimates: Flow<Map<Long, Int>> = context.dataStore.data.map { prefs ->
+        parseEstimateMap(prefs[Keys.POMODORO_ESTIMATES].orEmpty())
+    }
+
+    suspend fun setPomodoroAutoBreak(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.POMODORO_AUTO_BREAK] = enabled }
+    }
+
+    suspend fun setPomodoroAutoNext(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.POMODORO_AUTO_NEXT] = enabled }
+    }
+
+    suspend fun setPomodoroStrictMode(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.POMODORO_STRICT_MODE] = enabled }
+    }
+
+    suspend fun setPomodoroLongBreakMinutes(minutes: Int) {
+        context.dataStore.edit { it[Keys.POMODORO_LONG_BREAK_MINS] = minutes.coerceIn(5, 60).toString() }
+    }
+
+    suspend fun setPomodoroLongBreakInterval(interval: Int) {
+        context.dataStore.edit { it[Keys.POMODORO_LONG_BREAK_INTERVAL] = interval.coerceIn(2, 8).toString() }
+    }
+
+    suspend fun setPomodoroWhiteNoise(presetName: String) {
+        context.dataStore.edit { it[Keys.POMODORO_WHITE_NOISE] = presetName }
+    }
+
+    suspend fun setPomodoroDailyGoalMinutes(minutes: Int) {
+        context.dataStore.edit { it[Keys.POMODORO_DAILY_GOAL_MINS] = minutes.coerceIn(15, 600).toString() }
+    }
+
+    suspend fun setPomodoroEstimate(habitId: Long, estimatedCount: Int) {
+        if (habitId <= 0L) return
+        val clamped = estimatedCount.coerceIn(1, 20)
+        context.dataStore.edit { prefs ->
+            val current = parseEstimateMap(prefs[Keys.POMODORO_ESTIMATES].orEmpty()).toMutableMap()
+            current[habitId] = clamped
+            prefs[Keys.POMODORO_ESTIMATES] = current.entries.joinToString(",") { "${it.key}:${it.value}" }
+        }
+    }
+
+    private fun parseEstimateMap(raw: String): Map<Long, Int> {
+        if (raw.isBlank()) return emptyMap()
+        return raw.split(",").mapNotNull { entry ->
+            val parts = entry.split(":")
+            val id = parts.getOrNull(0)?.toLongOrNull()
+            val count = parts.getOrNull(1)?.toIntOrNull()
+            if (id != null && count != null) id to count else null
+        }.toMap()
     }
 }
