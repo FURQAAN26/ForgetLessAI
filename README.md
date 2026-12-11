@@ -54,7 +54,16 @@ ForgetLess AI predicts what you are likely to forget based on your routines, col
 > Updated automatically each morning at 9:00 AM IST as incremental phases ship — unreleased future phases remain staged locally until their scheduled release date.
 
 - **Current Baseline (`v1.5`):** Phases 1–6, 4-Pillar AI/Commute Upgrade, Interactive Route Picker, and Focus To-Do Studio (`71/71` unit tests passing)
-- **Daily Incremental Rollout (`0 / 30` phases shipped — starts `2026-12-12` → completes `2027-01-10`)**
+- **Daily Incremental Rollout:** `[█░░░░░░░░░░░░░░░░░░░░░░░░░░░░░] 1 / 30 Phases (3%)`
+
+### Release Checklist
+- [x] **Phase 1 (2026-12-11):** Architecture Diagram & Visual Rollout Tracker
+- [ ] **Phases 2–30:** Scheduled daily at 9:00 AM IST through `2027-01-10`
 
 ### Phase Changelog & Visual Assets
-- *Phase 1 launches tomorrow (`2026-12-12` at 9:00 AM IST).*
+
+#### Phase 1 — Architecture Diagram & Visual Rollout Tracker (`2026-12-11`)
+- **What Changed:** Created the `/docs/screenshots/` showcase directory, generated the system architecture diagram covering all four layers of ForgetLess AI (Compose UI → ViewModels/Domain Engines → Room DB v5/DataStore → Background Workers/External APIs), and initialized the 30-phase visual progress tracker.
+- **How It Fits:** Gives contributors and reviewers a clear map linking the newer Pomodoro Studio, Interactive Google Maps Route Picker, Timetable OCR, and Behavioral Predictor modules into the offline-first Room architecture.
+
+![ForgetLess AI Native Android Architecture](./docs/screenshots/phase01_architecture.svg)

@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 720" width="1120" height="720">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#070B16"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="cyanGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#00E5FF"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1120" height="720" rx="18" fill="url(#bgGrad)"/>
+  <rect x="24" y="20" width="1072" height="68" rx="12" fill="#111C33" stroke="#00E5FF" stroke-opacity="0.45" stroke-width="1.5"/>
+  <text x="48" y="52" fill="#F8FAFC" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="bold">ForgetLess AI — Native Android Architecture (Phase 1 Baseline)</text>
+  <text x="48" y="74" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="13">Kotlin • Jetpack Compose • Clean MVVM • Room DB v5 • WorkManager • Google APIs • ML Kit</text>
+  <rect x="896" y="34" width="180" height="36" rx="18" fill="#0F293A" stroke="#00E5FF" stroke-width="1.2"/>
+  <text x="986" y="57" text-anchor="middle" fill="#00E5FF" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="bold">71/71 Unit Tests Pass</text>
+
+  <!-- UI Layer -->
+  <rect x="24" y="108" width="1072" height="128" rx="14" fill="#0D1526" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="1.5"/>
+  <text x="44" y="134" fill="#38BDF8" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="bold">1. PRESENTATION LAYER (JETPACK COMPOSE + MATERIAL 3)</text>
+
+  <rect x="44" y="148" width="160" height="68" rx="10" fill="#17233B" stroke="#334155"/>
+  <text x="124" y="176" text-anchor="middle" fill="#F1F5F9" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="bold">Home &amp; Habits</text>
+  <text x="124" y="196" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="11">CRUD • Voice • Alerts</text>
+
+  <rect x="218" y="148" width="175" height="68" rx="10" fill="#17233B" stroke="#00E5FF" stroke-opacity="0.6"/>
+  <text x="305" y="176" text-anchor="middle" fill="#F1F5F9" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="bold">Focus To-Do Studio</text>
+  <text x="305" y="196" text-anchor="middle" fill="#00E5FF" font-family="Segoe UI, Arial, sans-serif" font-size="11">Strict • White Noise • Forest</text>
+
+  <rect x="407" y="148" width="175" height="68" rx="10" fill="#17233B" stroke="#818CF8" stroke-opacity="0.6"/>
+  <text x="494" y="176" text-anchor="middle" fill="#F1F5F9" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="bold">Interactive Routes</text>
+  <text x="494" y="196" text-anchor="middle" fill="#A5B4FC" font-family="Segoe UI, Arial, sans-serif" font-size="11">Map Pins • Route 1/2/3</text>
+
+  <rect x="596" y="148" width="165" height="68" rx="10" fill="#17233B" stroke="#2DD4BF" stroke-opacity="0.6"/>
+  <text x="678" y="176" text-anchor="middle" fill="#F1F5F9" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="bold">Timetable &amp; Gear</text>
+  <text x="678" y="196" text-anchor="middle" fill="#5EEAD4" font-family="Segoe UI, Arial, sans-serif" font-size="11">OCR • Carry Checklist</text>
+
+  <rect x="775" y="148" width="150" height="68" rx="10" fill="#17233B" stroke="#F59E0B" stroke-opacity="0.5"/>
+  <text x="850" y="176" text-anchor="middle" fill="#F1F5F9" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="bold">Risk &amp; Leagues</text>
+  <text x="850" y="196" text-anchor="middle" fill="#FCD34D" font-family="Segoe UI, Arial, sans-serif" font-size="11">Predictor • XP • Stats</text>
+
+  <rect x="939" y="148" width="137" height="68" rx="10" fill="#17233B" stroke="#334155"/>
+  <text x="1007" y="176" text-anchor="middle" fill="#F1F5F9" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="bold">Auth &amp; Settings</text>
+  <text x="1007" y="196" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="11">OAuth • Export • Sync</text>
+
+  <!-- Connector Arrows -->
+  <line x1="560" y1="236" x2="560" y2="264" stroke="url(#cyanGrad)" stroke-width="2.5"/>
+  <polygon points="554,258 566,258 560,268" fill="#00E5FF"/>
+
+  <!-- ViewModel + Domain Layer -->
+  <rect x="24" y="268" width="1072" height="162" rx="14" fill="#0D1526" stroke="#818CF8" stroke-opacity="0.5" stroke-width="1.5"/>
+  <text x="44" y="294" fill="#A5B4FC" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="bold">2. VIEWMODELS &amp; PURE-KOTLIN DOMAIN ENGINES</text>
+
+  <rect x="44" y="310" width="320" height="44" rx="8" fill="#1E293B" stroke="#475569"/>
+  <text x="204" y="337" text-anchor="middle" fill="#E2E8F0" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold">HabitsVM • FocusVM • RouteVM • TimetableVM • SettingsVM</text>
+
+  <rect x="380" y="310" width="240" height="44" rx="8" fill="#1E293B" stroke="#475569"/>
+  <text x="500" y="337" text-anchor="middle" fill="#E2E8F0" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold">ServiceLocator Dependency Graph</text>
+
+  <rect x="636" y="310" width="440" height="44" rx="8" fill="#1E293B" stroke="#00E5FF" stroke-opacity="0.45"/>
+  <text x="856" y="337" text-anchor="middle" fill="#67E8F9" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold">Silent-Bypass Alarms (STREAM_ALARM) + VoiceAssistant</text>
+
+  <rect x="44" y="368" width="200" height="46" rx="8" fill="#152238" stroke="#F59E0B" stroke-opacity="0.5"/>
+  <text x="144" y="396" text-anchor="middle" fill="#FDE68A" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold">HistoricalRiskPredictor</text>
+
+  <rect x="258" y="368" width="200" height="46" rx="8" fill="#152238" stroke="#818CF8" stroke-opacity="0.5"/>
+  <text x="358" y="396" text-anchor="middle" fill="#C7D2FE" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold">CommuteDecisionEngine</text>
+
+  <rect x="472" y="368" width="200" height="46" rx="8" fill="#152238" stroke="#2DD4BF" stroke-opacity="0.5"/>
+  <text x="572" y="396" text-anchor="middle" fill="#99F6E4" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold">TimetableParser &amp; OCR</text>
+
+  <rect x="686" y="368" width="190" height="46" rx="8" fill="#152238" stroke="#00E5FF" stroke-opacity="0.5"/>
+  <text x="781" y="396" text-anchor="middle" fill="#A5F3FC" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold">FocusRules &amp; AudioTrack</text>
+
+  <rect x="890" y="368" width="186" height="46" rx="8" fill="#152238" stroke="#10B981" stroke-opacity="0.5"/>
+  <text x="983" y="396" text-anchor="middle" fill="#A7F3D0" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="bold">GamificationEvaluator</text>
+
+  <!-- Connector Arrows -->
+  <line x1="290" y1="430" x2="290" y2="462" stroke="#2DD4BF" stroke-width="2.5"/>
+  <polygon points="284,456 296,456 290,466" fill="#2DD4BF"/>
+  <line x1="830" y1="430" x2="830" y2="462" stroke="#F59E0B" stroke-width="2.5"/>
+  <polygon points="824,456 836,456 830,466" fill="#F59E0B"/>
+
+  <!-- Bottom Split: Local Data & External Services/Workers -->
+  <rect x="24" y="466" width="522" height="226" rx="14" fill="#0D1526" stroke="#2DD4BF" stroke-opacity="0.5" stroke-width="1.5"/>
+  <text x="44" y="492" fill="#5EEAD4" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="bold">3. LOCAL PERSISTENCE (ROOM DB v5 + DATASTORE)</text>
+  <rect x="44" y="510" width="232" height="48" rx="8" fill="#17233B" stroke="#334155"/>
+  <text x="160" y="539" text-anchor="middle" fill="#E2E8F0" font-family="Segoe UI, Arial, sans-serif" font-size="12">HabitEntity &amp; SubtaskEntity</text>
+  <rect x="292" y="510" width="234" height="48" rx="8" fill="#17233B" stroke="#334155"/>
+  <text x="409" y="539" text-anchor="middle" fill="#E2E8F0" font-family="Segoe UI, Arial, sans-serif" font-size="12">FocusSessionEntity</text>
+  <rect x="44" y="570" width="232" height="48" rx="8" fill="#17233B" stroke="#334155"/>
+  <text x="160" y="599" text-anchor="middle" fill="#E2E8F0" font-family="Segoe UI, Arial, sans-serif" font-size="12">SavedRoute &amp; Destination</text>
+  <rect x="292" y="570" width="234" height="48" rx="8" fill="#17233B" stroke="#334155"/>
+  <text x="409" y="599" text-anchor="middle" fill="#E2E8F0" font-family="Segoe UI, Arial, sans-serif" font-size="12">TimetableSlot &amp; Overrides</text>
+  <rect x="44" y="630" width="482" height="44" rx="8" fill="#17233B" stroke="#2DD4BF" stroke-opacity="0.4"/>
+  <text x="285" y="657" text-anchor="middle" fill="#99F6E4" font-family="Segoe UI, Arial, sans-serif" font-size="12">ForgettingLogEntity (Behavioral Logs) + DataStore Settings</text>
+
+  <rect x="574" y="466" width="522" height="226" rx="14" fill="#0D1526" stroke="#F59E0B" stroke-opacity="0.5" stroke-width="1.5"/>
+  <text x="594" y="492" fill="#FCD34D" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="bold">4. BACKGROUND WORKERS &amp; EXTERNAL APIS</text>
+  <rect x="594" y="510" width="232" height="48" rx="8" fill="#17233B" stroke="#334155"/>
+  <text x="710" y="539" text-anchor="middle" fill="#E2E8F0" font-family="Segoe UI, Arial, sans-serif" font-size="12">GoogleCalendarSyncWorker</text>
+  <rect x="842" y="510" width="234" height="48" rx="8" fill="#17233B" stroke="#334155"/>
+  <text x="959" y="539" text-anchor="middle" fill="#E2E8F0" font-family="Segoe UI, Arial, sans-serif" font-size="12">CommuteMonitorWorker</text>
+  <rect x="594" y="570" width="232" height="48" rx="8" fill="#17233B" stroke="#334155"/>
+  <text x="710" y="599" text-anchor="middle" fill="#E2E8F0" font-family="Segoe UI, Arial, sans-serif" font-size="12">TimetableChecklistWorker</text>
+  <rect x="842" y="570" width="234" height="48" rx="8" fill="#17233B" stroke="#334155"/>
+  <text x="959" y="599" text-anchor="middle" fill="#E2E8F0" font-family="Segoe UI, Arial, sans-serif" font-size="12">Geofence &amp; Boot Receivers</text>
+  <rect x="594" y="630" width="482" height="44" rx="8" fill="#17233B" stroke="#F59E0B" stroke-opacity="0.4"/>
+  <text x="835" y="657" text-anchor="middle" fill="#FDE68A" font-family="Segoe UI, Arial, sans-serif" font-size="12">Routes API • Calendar API • Open-Meteo • ML Kit OCR • Firebase</text>
+</svg>
